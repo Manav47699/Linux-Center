@@ -145,7 +145,7 @@ func (p *networkPage) connect(n sys.WifiNetwork) {
 		return
 	}
 	if !n.Secured() || n.Saved {
-		p.doConnect(n.SSID, "")
+		p.doConnect(n, "")
 		return
 	}
 	var pass widget.Editor
@@ -179,7 +179,7 @@ func (p *networkPage) connect(n sys.WifiNetwork) {
 			}
 			if _, ok := ev.(widget.SubmitEvent); ok && pass.Len() > 0 {
 				p.a.ov.Close(d)
-				p.doConnect(n.SSID, pass.Text())
+				p.doConnect(n, pass.Text())
 			}
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
@@ -199,15 +199,16 @@ func (p *networkPage) connect(n sys.WifiNetwork) {
 		if pass.Len() == 0 {
 			return false
 		}
-		p.doConnect(n.SSID, pass.Text())
+		p.doConnect(n, pass.Text())
 		return true
 	}
 	p.a.Dialog(d)
 }
 
-func (p *networkPage) doConnect(ssid, pass string) {
+func (p *networkPage) doConnect(n sys.WifiNetwork, pass string) {
+	ssid := n.SSID
 	p.connecting = ssid
-	p.a.Do("Connected to "+ssid, func() error { return sys.ConnectWifi(ssid, pass) }, func(error) {
+	p.a.Do("Connected to "+ssid, func() error { return sys.ConnectWifi(ssid, n.Security, pass) }, func(error) {
 		p.connecting = ""
 		p.refresh(false)
 	})

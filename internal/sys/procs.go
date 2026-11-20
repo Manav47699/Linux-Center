@@ -2,6 +2,7 @@ package sys
 
 import (
 	"bufio"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -95,9 +96,9 @@ func (s *ProcSampler) Sample() []Process {
 		if cmd, err := os.ReadFile(base + "/cmdline"); err == nil && len(cmd) > 0 {
 			p.Command = strings.TrimSpace(strings.ReplaceAll(string(cmd), "\x00", " "))
 			// Show the friendlier executable name when comm was truncated.
-			if len(p.Name) == 15 {
-				exe := filepath.Base(strings.Fields(p.Command)[0])
-				if strings.HasPrefix(exe, p.Name) {
+			// (Processes may blank their own command line, so it can be empty.)
+			if f := strings.Fields(p.Command); len(p.Name) == 15 && len(f) > 0 {
+				if exe := filepath.Base(f[0]); strings.HasPrefix(exe, p.Name) {
 					p.Name = exe
 				}
 			}
@@ -135,6 +136,9 @@ func KillProcess(pid int, force bool) error {
 	if force {
 		sig = syscall.SIGKILL
 		name = "KILL"
+	}
+	if pid <= 1 {
+		return errors.New("this process can't be stopped")
 	}
 	err := syscall.Kill(pid, sig)
 	if err == syscall.EPERM {

@@ -98,11 +98,14 @@ func RemoveIntegration() error {
 	return os.Remove(desktopFilePath())
 }
 
-// desktopQuote quotes a path per the Desktop Entry spec.
+// desktopQuote quotes a path for an Exec= line per the Desktop Entry spec:
+// reserved characters force quoting, a literal % is written %%, and a
+// backslash needs four (string escaping first, then argument quoting).
 func desktopQuote(p string) string {
-	if !strings.ContainsAny(p, " \t\"'\\$`") {
+	p = strings.ReplaceAll(p, "%", "%%")
+	if !strings.ContainsAny(p, " \t\n\"'\\$`<>~|&;*?#()") {
 		return p
 	}
-	r := strings.NewReplacer(`\`, `\\\\`, `"`, `\"`, "`", "\\`", "$", `\$`)
+	r := strings.NewReplacer(`\`, `\\\\`, `"`, `\"`, "`", "\\`", "$", `\$`, "\n", `\n`)
 	return `"` + r.Replace(p) + `"`
 }

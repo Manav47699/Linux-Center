@@ -56,20 +56,50 @@ func CleanupTasks() []CleanupTask {
 		tasks = append(tasks, CleanupTask{
 			ID: "pkgcache", Title: "Downloaded packages", Description: "Installer files left behind after updates",
 			Size: DirSize("/var/cache/apt/archives"), SizeKnown: true, NeedsRoot: true,
-			Run: func() error { _, err := RunRoot("apt-get clean"); return err },
+			Run: func() error { _, err := RunRoot("apt-get " + aptLock + "clean"); return err },
 		})
 		if n, size := aptAutoremove(); n > 0 {
 			tasks = append(tasks, CleanupTask{
 				ID: "autoremove", Title: "Unused packages", Description: fmt.Sprintf("%d package(s) installed as dependencies that nothing needs any more", n),
 				Size: size, SizeKnown: size > 0, NeedsRoot: true,
-				Run: func() error { _, err := RunRoot("apt-get autoremove -y"); return err },
+				Run: func() error {
+					_, err := RunRoot("DEBIAN_FRONTEND=noninteractive apt-get " + aptLock + "autoremove -y")
+					return err
+				},
 			})
 		}
 	case "dnf":
+		cacheDir := "/var/cache/dnf"
+		if dirExists("/var/cache/libdnf5") {
+			cacheDir = "/var/cache/libdnf5"
+		}
 		tasks = append(tasks, CleanupTask{
 			ID: "pkgcache", Title: "Package cache", Description: "Cached package metadata and downloads",
-			Size: DirSize("/var/cache/dnf"), SizeKnown: true, NeedsRoot: true,
-			Run: func() error { _, err := RunRoot("dnf clean all && dnf -y autoremove"); return err },
+			Size: DirSize(cacheDir), SizeKnown: true, NeedsRoot: true,
+			Run: func() error { _, err := RunRoot("dnf clean all"); return err },
+		})
+		tasks = append(tasks, CleanupTask{
+			ID: "autoremove", Title: "Unused packages", Description: "Packages installed as dependencies that nothing needs any more",
+			NeedsRoot: true,
+			Run:       func() error { _, err := RunRoot("dnf -y autoremove"); return err },
+		})
+	case "zypper":
+		tasks = append(tasks, CleanupTask{
+			ID: "pkgcache", Title: "Package cache", Description: "Downloaded packages and repository metadata",
+			Size: DirSize("/var/cache/zypp"), SizeKnown: true, NeedsRoot: true,
+			Run: func() error { _, err := RunRoot("zypper -n clean --all"); return err },
+		})
+	case "xbps-install":
+		tasks = append(tasks, CleanupTask{
+			ID: "pkgcache", Title: "Package cache", Description: "Old package downloads and orphaned dependencies",
+			Size: DirSize("/var/cache/xbps"), SizeKnown: true, NeedsRoot: true,
+			Run: func() error { _, err := RunRoot("xbps-remove -Oo -y"); return err },
+		})
+	case "rpm-ostree":
+		tasks = append(tasks, CleanupTask{
+			ID: "pkgcache", Title: "Update cache", Description: "Temporary files and cached repository data from system updates",
+			NeedsRoot: true,
+			Run:       func() error { _, err := RunRoot("rpm-ostree cleanup -bm"); return err },
 		})
 	case "pacman":
 		tasks = append(tasks, CleanupTask{
@@ -84,6 +114,18 @@ func CleanupTasks() []CleanupTask {
 				return err
 			},
 		})
+		if out, err := Run("pacman", "-Qdtq"); err == nil && strings.TrimSpace(out) != "" {
+			n := len(strings.Fields(out))
+			tasks = append(tasks, CleanupTask{
+				ID: "autoremove", Title: "Unused packages", Description: fmt.Sprintf("%d package(s) installed as dependencies that nothing needs any more", n),
+				NeedsRoot: true,
+				// Re-queried as root so the list can't go stale in between.
+				Run: func() error {
+					_, err := RunRoot(`orphans="$(pacman -Qdtq)"; [ -z "$orphans" ] || pacman -Rns --noconfirm -- $orphans`)
+					return err
+				},
+			})
+		}
 	}
 
 	if Has("journalctl") {
@@ -176,9 +218,9 @@ func aptAutoremove() (int, uint64) {
 	n := 0
 	var size uint64
 	for _, l := range strings.Split(out, "\n") {
-		if strings.HasPrefix(l, "Remv ") {
+		if f := strings.Fields(l); len(f) > 1 && f[0] == "Remv" {
 			n++
-			pkg := strings.Fields(l)[1]
+			pkg := f[1]
 			if s, err := Run("dpkg-query", "-W", "-f=${Installed-Size}", pkg); err == nil {
 				kb, _ := strconv.ParseUint(strings.TrimSpace(s), 10, 64)
 				size += kb * 1024

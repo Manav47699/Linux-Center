@@ -1,6 +1,7 @@
 package sys
 
 import (
+	"errors"
 	"sort"
 	"strings"
 	"time"
@@ -87,9 +88,11 @@ func ServiceAction(s Service, action string) error {
 	}
 	switch action {
 	case "enable", "disable":
-		args = append(args, action, "--now", s.Unit)
+		args = append(args, action, "--now", "--", s.Unit)
+	case "start", "stop", "restart":
+		args = append(args, action, "--", s.Unit)
 	default:
-		args = append(args, action, s.Unit)
+		return errors.New("unknown service action")
 	}
 	_, err := RunTimeout(90*time.Second, "systemctl", args...)
 	return err

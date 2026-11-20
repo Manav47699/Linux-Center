@@ -13,6 +13,10 @@ import (
 	"time"
 )
 
+// DemoHostname, when set, replaces the computer's real name everywhere it
+// is shown. Screenshots for documentation use it so they don't leak it.
+var DemoHostname string
+
 type SystemInfo struct {
 	Hostname  string
 	OS        string
@@ -39,6 +43,9 @@ func LoadSystemInfo() SystemInfo {
 	s.Hostname, _ = os.Hostname()
 	if pretty := ReadFile("/etc/hostname"); pretty != "" && s.Hostname == "" {
 		s.Hostname = pretty
+	}
+	if DemoHostname != "" {
+		s.Hostname = DemoHostname
 	}
 	osr := OSRelease()
 	s.OS = osr["PRETTY_NAME"]
@@ -334,6 +341,10 @@ func (c *CPUSampler) Sample() (float64, []float64) {
 	usage := make([]float64, len(totals))
 	if len(c.prevTotal) == len(totals) {
 		for i := range totals {
+			// Counters can go backwards when a CPU is taken offline.
+			if totals[i] <= c.prevTotal[i] || idles[i] < c.prevIdle[i] {
+				continue
+			}
 			dt := float64(totals[i] - c.prevTotal[i])
 			di := float64(idles[i] - c.prevIdle[i])
 			if dt > 0 {

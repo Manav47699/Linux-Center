@@ -85,7 +85,10 @@ func SetHostname(name string) error {
 	if name == "" {
 		return errors.New("the name can't be empty")
 	}
+	if len(name) > 64 || strings.ContainsAny(name, "\n\r\t") {
+		return errors.New("use a shorter name on a single line")
+	}
 	// hostnamectl accepts a "pretty" name and derives a valid static one.
-	_, err := RunTimeout(60*time.Second, "hostnamectl", "set-hostname", name)
+	_, err := RunTimeout(60*time.Second, "hostnamectl", "set-hostname", "--", name)
 	return err
 }

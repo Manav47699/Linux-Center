@@ -234,7 +234,7 @@ func showInCurrentDesktop(only string) bool {
 func ResolveApp(a App) App {
 	switch a.Source {
 	case SourceFlatpak:
-		if out, err := Run("flatpak", "info", a.Package); err == nil {
+		if out, err := Run("flatpak", "info", "--", a.Package); err == nil {
 			for _, l := range strings.Split(out, "\n") {
 				k, v, _ := strings.Cut(strings.TrimSpace(l), ":")
 				if k == "Installed" {
@@ -295,7 +295,7 @@ func appImagePath(exec string) string {
 func ownerPackage(path string) string {
 	switch {
 	case Has("dpkg-query"):
-		out, err := Run("dpkg-query", "-S", path)
+		out, err := Run("dpkg-query", "-S", "--", path)
 		if err == nil {
 			pkg, _, _ := strings.Cut(out, ":")
 			return strings.TrimSpace(strings.Split(pkg, ",")[0])
@@ -309,6 +309,14 @@ func ownerPackage(path string) string {
 		out, err := Run("pacman", "-Qqo", path)
 		if err == nil {
 			return out
+		}
+	case Has("xbps-query"):
+		// "pkgname-1.0_1: /usr/share/applications/x.desktop"
+		out, err := Run("xbps-query", "-o", path)
+		if err == nil {
+			pkgver, _, _ := strings.Cut(out, ":")
+			name, _ := splitPkgver(strings.TrimSpace(pkgver))
+			return name
 		}
 	}
 	return ""
@@ -350,14 +358,14 @@ func UninstallPreview(a App) (string, error) {
 		return "", nil
 	}
 	if Has("apt-get") {
-		out, err := Run("apt-get", "-s", "remove", a.Package)
+		out, err := Run("apt-get", "-s", "remove", "--", a.Package)
 		if err != nil {
 			return "", err
 		}
 		var removed []string
 		for _, l := range strings.Split(out, "\n") {
-			if strings.HasPrefix(l, "Remv ") {
-				removed = append(removed, strings.Fields(l)[1])
+			if f := strings.Fields(l); len(f) > 1 && f[0] == "Remv" {
+				removed = append(removed, f[1])
 			}
 		}
 		if len(removed) > 1 {
@@ -370,10 +378,10 @@ func UninstallPreview(a App) (string, error) {
 func UninstallApp(a App) error {
 	switch a.Source {
 	case SourceFlatpak:
-		_, err := RunTimeout(5*time.Minute, "flatpak", "uninstall", "-y", "--noninteractive", a.Package)
+		_, err := RunTimeout(5*time.Minute, "flatpak", "uninstall", "-y", "--noninteractive", "--", a.Package)
 		return err
 	case SourceSnap:
-		_, err := RunRoot("snap remove " + Quote(a.Package))
+		_, err := RunRoot("snap remove -- " + Quote(a.Package))
 		return err
 	case SourceAppImage:
 		if a.Package != "" {
@@ -387,18 +395,24 @@ func UninstallApp(a App) error {
 			return errors.New("could not find the package that provides this app")
 		}
 		q := Quote(a.Package)
-		switch {
-		case Has("apt-get"):
-			_, err := RunRoot("apt-get remove -y " + q)
-			return err
-		case Has("dnf"):
-			_, err := RunRoot("dnf remove -y " + q)
-			return err
-		case Has("pacman"):
-			_, err := RunRoot("pacman -R --noconfirm " + q)
-			return err
-		case Has("zypper"):
-			_, err := RunRoot("zypper -n remove " + q)
+		var script string
+		switch PackageManager() {
+		case "apt-get":
+			script = "DEBIAN_FRONTEND=noninteractive apt-get remove -y " + aptLock + "-- " + q
+		case "dnf":
+			script = "dnf remove -y -- " + q
+		case "pacman":
+			script = "pacman -R --noconfirm -- " + q
+		case "zypper":
+			script = "zypper -n remove -- " + q
+		case "xbps-install":
+			script = "xbps-remove -y -- " + q
+		case "rpm-ostree":
+			// Only layered packages can be removed; the base image stays.
+			script = "rpm-ostree uninstall -- " + q
+		}
+		if script != "" {
+			_, err := RunRoot(script)
 			return err
 		}
 	}

@@ -26,7 +26,7 @@ type updatesPage struct {
 	reboot     bool
 	showAll    bool
 
-	check, install, restart, more widget.Clickable
+	check, install, restart, more, firmware widget.Clickable
 }
 
 func newUpdatesPage(a *App) Page { return &updatesPage{a: a} }
@@ -35,7 +35,7 @@ func (p *updatesPage) Title() string      { return "Updates" }
 func (p *updatesPage) Subtitle() string   { return "Keep your system and apps up to date" }
 func (p *updatesPage) Icon() *widget.Icon { return ui.IcUpdates }
 func (p *updatesPage) Keywords() string {
-	return "update upgrade software packages security apt dnf pacman flatpak snap patch"
+	return "update upgrade software packages security apt dnf pacman zypper xbps flatpak snap patch firmware bios fwupd"
 }
 
 func (p *updatesPage) Show() {
@@ -86,35 +86,46 @@ func (p *updatesPage) handle(gtx C) {
 	if p.restart.Clicked(gtx) {
 		a.Confirm("Restart now?", "Updates finish installing when the computer restarts.", "Restart", false, func() { a.Do("", sys.Reboot, nil) })
 	}
-	if p.install.Clicked(gtx) && !p.installing {
-		p.installing = true
-		p.log = []string{"Starting update…"}
-		go func() {
-			err := sys.InstallUpdates(func(line string) {
-				line = strings.TrimRight(line, " ")
-				a.Post(func() {
-					if line == "" && len(p.log) > 0 && p.log[len(p.log)-1] == "" {
-						return
-					}
-					p.log = append(p.log, line)
-					if len(p.log) > 400 {
-						p.log = p.log[len(p.log)-400:]
-					}
-				})
-			})
-			a.Post(func() {
-				p.installing = false
-				if err != nil {
-					a.Error(err)
-					p.log = append(p.log, "", "Stopped: "+err.Error())
-				} else {
-					a.Toast("Everything is up to date")
-					p.log = append(p.log, "", "Done.")
-				}
-				p.load(false)
-			})
-		}()
+	if p.firmware.Clicked(gtx) && !p.installing {
+		a.Confirm("Update firmware?",
+			"Keep the computer plugged in. Some devices finish updating during the next restart, which can take a few minutes; don't turn it off while that happens.",
+			"Update firmware", false, func() { p.runInstall("Updating firmware…", sys.InstallFirmware, "Firmware updated") })
 	}
+	if p.install.Clicked(gtx) && !p.installing {
+		p.runInstall("Starting update…", sys.InstallUpdates, "Everything is up to date")
+	}
+}
+
+// runInstall streams an installer's output into the progress card.
+func (p *updatesPage) runInstall(first string, work func(func(string)) error, success string) {
+	a := p.a
+	p.installing = true
+	p.log = []string{first}
+	go func() {
+		err := work(func(line string) {
+			line = strings.TrimRight(line, " ")
+			a.Post(func() {
+				if line == "" && len(p.log) > 0 && p.log[len(p.log)-1] == "" {
+					return
+				}
+				p.log = append(p.log, line)
+				if len(p.log) > 400 {
+					p.log = p.log[len(p.log)-400:]
+				}
+			})
+		})
+		a.Post(func() {
+			p.installing = false
+			if err != nil {
+				a.Error(err)
+				p.log = append(p.log, "", "Stopped: "+err.Error())
+			} else {
+				a.Toast(success)
+				p.log = append(p.log, "", "Done.")
+			}
+			p.load(false)
+		})
+	}()
 }
 
 func (p *updatesPage) Layout(gtx C) D {
@@ -151,6 +162,7 @@ func (p *updatesPage) Layout(gtx C) D {
 			if src == "System" {
 				title = "System packages · " + itoa(len(ups))
 			}
+			isFirmware := src == "Firmware"
 			blocks = append(blocks, func(gtx C) D { return th.Section(gtx, title) }, func(gtx C) D {
 				limit := len(ups)
 				if !p.showAll && limit > 12 {
@@ -161,6 +173,13 @@ func (p *updatesPage) Layout(gtx C) D {
 					u := u
 					rows = append(rows, func(gtx C) D {
 						return th.Row(gtx, ui.Row{Title: u.Name, Trailing: th.Value(u.Version)})
+					})
+				}
+				if isFirmware {
+					rows = append(rows, func(gtx C) D {
+						return th.Row(gtx, ui.Row{Icon: ui.IcFirmware, Title: "Install firmware updates", Wrap: true,
+							Subtitle: "Separate from \u201cInstall all\u201d because some need a restart to finish",
+							Trailing: th.Button(&p.firmware, "Update", ui.Secondary).WithSmall().WithDisabled(p.installing).Layout})
 					})
 				}
 				if len(ups) > 12 {
@@ -220,7 +239,7 @@ func (p *updatesPage) statusCard(gtx C) D {
 				}),
 				layout.Rigid(th.Button(&p.check, "Check now", ui.Secondary).WithIcon(ui.IcRefresh).WithDisabled(p.checking || p.installing).Layout),
 				layout.Rigid(func(gtx C) D {
-					if len(p.updates) == 0 {
+					if !p.hasSoftwareUpdates() {
 						return D{}
 					}
 					return layout.Inset{Left: ui.S2}.Layout(gtx, th.Button(&p.install, "Install all", ui.Primary).WithBusy(p.installing).Layout)
@@ -252,4 +271,13 @@ func (p *updatesPage) logCard(gtx C) D {
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, kids...)
 		})
 	})
+}
+
+func (p *updatesPage) hasSoftwareUpdates() bool {
+	for _, u := range p.updates {
+		if u.Source != "Firmware" {
+			return true
+		}
+	}
+	return false
 }

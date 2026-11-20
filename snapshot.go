@@ -16,6 +16,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/unit"
 
+	"linuxcentre/internal/sys"
 	"linuxcentre/internal/ui"
 )
 
@@ -24,7 +25,14 @@ import (
 //
 //	linux-centre --snapshot ./shots [light|dark] [page-filter]
 func runSnapshot(dir string, args []string) error {
+	// Screenshots end up in public places; never show the real host name
+	// or the first-run banner in them.
+	sys.DemoHostname = "my-computer"
+	if v := os.Getenv("LC_SNAP_HOSTNAME"); v != "" {
+		sys.DemoHostname = v
+	}
 	a := NewApp()
+	a.cfg.MenuPromptDone = true
 	if len(args) > 0 && (args[0] == "light" || args[0] == "dark") {
 		a.th.SetDark(args[0] == "dark")
 		a.cfg.Theme = args[0]

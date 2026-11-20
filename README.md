@@ -1,83 +1,115 @@
+<div align="center">
+
+<img src="assets/icon.png" width="96" alt="Linux Centre icon">
+
 # Linux Centre
 
-An all-in-one settings and control app for Linux, for people who'd rather click
-than type commands. It's one file: download it, put it anywhere, double-click it.
+**One app for all the settings you'd normally need five apps and a terminal for.**
 
-## Using it
+![Linux](https://img.shields.io/badge/Linux-any%20distro-1793D1?logo=linux&logoColor=white)
+![Wayland and X11](https://img.shields.io/badge/Wayland%20%26%20X11-supported-4c6ef5)
+![Go](https://img.shields.io/badge/built%20with-Go%20%2B%20Gio-00ADD8?logo=go&logoColor=white)
+![Size](https://img.shields.io/badge/download-~5%20MB-success)
 
-1. Share **`dist/LinuxCentre.tar.gz`** (5 MB). Use the archive rather than the bare
-   file, because Dropbox, Google Drive and browsers strip the "executable" permission
-   from single files. The archive keeps it.
-2. The person receiving it double-clicks the archive, extracts `LinuxCentre`
-   anywhere (Desktop, Documents, a USB stick), and double-clicks it.
-3. On first launch the app offers **Add to app menu**. That adds a launcher with an
-   icon to their app grid and dock. Nothing is installed system-wide. If they move
-   the file later, the launcher fixes itself the next time it's opened.
+<img src="docs/screenshots/overview-light.png" width="860" alt="Linux Centre overview page">
 
-If double-clicking the file does nothing: right-click → **Properties** → turn on
-**Executable as Program** (or **Allow executing file as program**), or right-click →
-**Run as a Program**.
+</div>
 
-Settings that need administrator rights (fan control, charge limit, package cleanup,
-updates, uninstalling system apps) open the normal password prompt **once**. After
-that they stay unlocked until the app is closed.
+---
 
-## What it controls
+## Why I made this
 
-| Section | What you can do |
+When I switched to Linux, the thing that annoyed me most wasn't the terminal. It
+was that every small job lived in a different place. Battery health in one app,
+fans and temperatures in another (or nowhere), startup apps in a third, and "free
+up space" turned into a Google search that ended in `sudo apt autoremove`.
+
+So I started building the settings app I wished I'd had on day one: one window,
+plain words, and nothing that asks you to copy and paste commands. It turned into a
+much bigger learning project than I expected. I ended up reading a lot about
+`/sys`, polkit, D-Bus, NetworkManager and how every distro does things slightly
+differently. I've written some of what I learned further down.
+
+It's still a personal project, so expect rough edges. If something breaks on your
+machine, please open an issue and tell me your distro and desktop. That really
+helps.
+
+## What it can do
+
+| | |
 |---|---|
-| Overview | Live CPU, memory, storage, battery and temperature; quick toggles (Wi-Fi, Bluetooth, airplane, dark style, night light, do not disturb, power mode); lock, sleep, restart, shut down |
-| Wi-Fi & network | Turn Wi-Fi on or off, scan, connect with a password, disconnect or forget networks, airplane mode, IP/DNS details, wired status, Wi-Fi hotspot |
-| Bluetooth | Power, search, pair, connect, disconnect, forget; device battery levels |
-| Display | Brightness, night light (schedule and warmth), connected screens |
-| Sound | Output and microphone volume, mute, choose devices, alert sounds, over-amplification |
-| Battery & power | Battery health and charge cycles, **charge limit** (kept after a reboot), power modes, CPU governor, turbo boost, screen-off and sleep timers, restart into BIOS/UEFI |
-| Fans & temperature | Every sensor (CPU, cores, NVMe, GPU, Wi-Fi, motherboard), fan RPM, **manual fan speed** on hardware that allows it, ThinkPad fan levels, NVIDIA GPUs |
-| Mouse & keyboard | Pointer and touchpad speed, tap to click, natural scrolling, left-handed mode, key repeat |
-| Storage | Drives with mount and eject; an Android-style breakdown of your files (apps, images, videos, cache…); one-click cleanup (Trash, app cache, package cache, unused packages, old logs, old Snap versions, unused Flatpak runtimes, crash reports); largest folders and files; browse any folder and delete from inside the app (to Trash or permanently) |
-| Apps | Every installed app with its icon, source (system, Flatpak, Snap, AppImage), size; open, uninstall (shows what else would be removed first), start at login |
-| Default apps | Browser, email, files, music, videos, photos, PDF, text |
-| Startup apps | Turn startup entries on or off, add or remove them |
-| Appearance | Light or dark, accent colour, wallpaper gallery, text size, animations, hot corner, dock position, size and auto-hide |
-| Privacy & notifications | Do not disturb, lock-screen notifications, auto lock, location, camera and microphone access, recent files, automatic Trash cleanup |
-| Accessibility | Large text, pointer size, high contrast, reduced motion, zoom, screen reader, on-screen keyboard, sticky and bounce keys |
-| Date & time | Time zone search, automatic time, manual time, 12/24-hour clock, seconds, weekday |
-| Task manager | Live process list with CPU and memory, search, sort, end task or force stop |
-| Services | systemd system and user services: start, stop, restart, enable at boot; failed services |
-| Updates | Check and install updates for APT, DNF, Pacman, Zypper, Flatpak and Snap, with live progress and a restart prompt |
-| About | Hardware and software summary, copy details, rename the computer |
+| 🏠 **Overview** | Live CPU, memory, storage, battery and temperature, plus quick toggles: Wi-Fi, Bluetooth, airplane mode, dark style, night light, do not disturb, **keep awake** and power mode |
+| 📶 **Wi-Fi & network** | Scan, connect, forget networks, IP/DNS details, wired status and a one-click **Wi-Fi hotspot** |
+| 🔵 **Bluetooth** | Pair, connect and forget devices, and see their battery levels |
+| 🛡️ **Firewall** *(new)* | Turn ufw or firewalld on or off, see what's allowed in, open a port or a common app (SSH, KDE Connect) in one click |
+| 🖥️ **Display & sound** | Brightness, night light schedule, volume, input/output device, over-amplification |
+| 🔋 **Battery & power** | Battery health and charge cycles, a **charge limit** that survives reboots, power modes, CPU governor, turbo boost, sleep timers, restart into BIOS |
+| 🎮 **Graphics** | GPU load and clocks, performance modes, NVIDIA PRIME, "run this app on the dedicated GPU" |
+| 🌡️ **Fans & temperature** | Every sensor the kernel exposes, fan RPM, **manual fan speed** where the hardware allows it, ThinkPad fan levels |
+| 💾 **Storage** | Drives (mount and eject), an Android-style breakdown of what's eating your space, **one-click cleanup**, largest files and folders, and a file browser with delete |
+| 📦 **Apps** | Every installed app (system packages, Flatpak, Snap, AppImage) with size, and an uninstall that **shows what else gets removed first** |
+| 🚀 **Startup & default apps** | What opens at login, which app opens links, music, PDFs… |
+| 🎨 **Personalise** | Light/dark, accent colour, wallpapers, dock, hot corner, privacy, accessibility, date and time |
+| ⚙️ **System** | Task manager, systemd services, **updates for every package source** (now including **firmware updates** via fwupd), and an About page |
 
-Anything a desktop doesn't support is hidden rather than shown as a switch that does
-nothing.
+Anything your desktop doesn't support is hidden instead of showing a switch that
+does nothing.
 
-## Compatibility
+## Screenshots
 
-- 64-bit x86 PCs running any distro from about 2021 onward (glibc 2.34+): Ubuntu
-  22.04+, Debian 12+, Fedora 35+, Linux Mint 21+, Pop!_OS, Zorin, elementary, Arch,
-  Manjaro, openSUSE Tumbleweed and others.
-- Wayland and X11. On Wayland the app draws its own title bar; on X11 the window
-  manager draws it.
-- Desktop settings (appearance, mouse, night light, privacy…) work on GNOME, Ubuntu,
-  Budgie, Cinnamon and other GNOME-based desktops. Hardware, storage, apps, network,
-  Bluetooth, sound, power, services, processes and updates work on every desktop,
-  including KDE.
-- It relies on the standard tools every mainstream distro already ships:
-  NetworkManager, BlueZ, PipeWire or PulseAudio, systemd, polkit and udisks.
+<table>
+  <tr>
+    <td><img src="docs/screenshots/overview-dark.png" alt="Overview in dark mode"></td>
+    <td><img src="docs/screenshots/storage.png" alt="Storage breakdown and cleanup"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Overview, dark mode</sub></td>
+    <td align="center"><sub>Storage breakdown and one-click cleanup</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/battery.png" alt="Battery health and charge limit"></td>
+    <td><img src="docs/screenshots/firewall.png" alt="Firewall page"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Battery health and charge limit</sub></td>
+    <td align="center"><sub>The new firewall page</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/fans.png" alt="Fans and temperature sensors"></td>
+    <td><img src="docs/screenshots/updates.png" alt="Updates page"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Every temperature sensor in one place</sub></td>
+    <td align="center"><sub>Updates from APT, DNF, Pacman, Flatpak, Snap and more</sub></td>
+  </tr>
+</table>
 
-Resolution and multi-monitor layout use compositor-specific protocols, so the Display
-page links to the desktop's own panel for those.
+## Getting it
 
-## Build and run from source
+### Download (easiest)
 
-`dist/` is not in the repository. After cloning, build the app yourself with the
-steps below. Run every command in a terminal.
+1. Grab `LinuxCentre-x86_64.tar.gz` (most PCs) or `LinuxCentre-aarch64.tar.gz`
+   (ARM laptops, Raspberry Pi 4/5) from the
+   [Releases](../../releases) page.
+2. Double-click the archive and extract `LinuxCentre` anywhere you like: Desktop,
+   Documents, a USB stick.
+3. Double-click `LinuxCentre`. On first launch it offers **Add to app menu**,
+   which puts it in your app grid with an icon. Nothing gets installed
+   system-wide, and if you move the file later the launcher fixes itself.
 
-### 1. Install the prerequisites (once)
+> **Double-click does nothing?** Right-click the file → **Properties** → turn on
+> **Allow executing file as program**, or run `chmod +x LinuxCentre` once.
 
-You need Go 1.21 or newer (the build script downloads the exact Go version it needs),
-a C compiler, `pkg-config`, and the X11/Wayland/OpenGL development headers.
+I ship it as a `.tar.gz` on purpose. Browsers, Google Drive and Dropbox strip the
+"executable" bit from single files, but an archive keeps it.
 
-Debian, Ubuntu, Linux Mint, Pop!_OS:
+### Build it yourself
+
+You need Go (the build script fetches the exact version it wants), a C compiler,
+`pkg-config` and the Wayland/X11/OpenGL development headers.
+
+<details>
+<summary><b>Debian, Ubuntu, Linux Mint, Pop!_OS, Zorin, elementary</b></summary>
 
 ```sh
 sudo apt install golang-go gcc pkg-config git \
@@ -85,93 +117,171 @@ sudo apt install golang-go gcc pkg-config git \
   libgles2-mesa-dev libegl1-mesa-dev libxcursor-dev libxfixes-dev
 ```
 
-Fedora:
+No root? You can skip the header packages; `scripts/build.sh` will download them
+into `~/.cache/linux-centre-build` for you.
+</details>
+
+<details>
+<summary><b>Fedora, RHEL, AlmaLinux, Rocky</b></summary>
 
 ```sh
 sudo dnf install golang gcc pkgconf-pkg-config git \
   wayland-devel libX11-devel libxkbcommon-x11-devel \
   mesa-libGLES-devel mesa-libEGL-devel libXcursor-devel libXfixes-devel
 ```
+</details>
 
-Arch, Manjaro:
+<details>
+<summary><b>Arch, Manjaro, EndeavourOS</b></summary>
 
 ```sh
 sudo pacman -S --needed go gcc pkgconf git wayland libx11 libxkbcommon-x11 \
   mesa libxcursor libxfixes
 ```
+</details>
 
-On Debian or Ubuntu without root, you can skip the header packages:
-`scripts/build.sh` then downloads them into `~/.cache/linux-centre-build`.
-
-### 2. Get the code
-
-```sh
-git clone <this-repo-url> linux-centre
-cd linux-centre
-```
-
-### 3. Build
-
-Run this from the **repository root** (the folder that contains `go.mod`):
+<details>
+<summary><b>openSUSE</b></summary>
 
 ```sh
-./scripts/build.sh
+sudo zypper install go gcc pkgconf git wayland-devel libX11-devel \
+  libxkbcommon-x11-devel Mesa-libGLESv2-devel Mesa-libEGL-devel \
+  libXcursor-devel libXfixes-devel
 ```
+</details>
 
-It creates:
-
-- `dist/LinuxCentre`: the app, a single self-contained executable
-- `dist/LinuxCentre.tar.gz`: the same file in an archive, for sharing
-
-If you get `Permission denied`, run `chmod +x scripts/*.sh` first, or use
-`bash scripts/build.sh`.
-
-### 4. Run
-
-From the repository root:
+<details>
+<summary><b>Void Linux</b></summary>
 
 ```sh
-./dist/LinuxCentre
+sudo xbps-install go gcc pkg-config git wayland-devel libX11-devel \
+  libxkbcommon-devel MesaLib-devel libXcursor-devel libXfixes-devel
+```
+</details>
+
+Then:
+
+```sh
+git clone https://github.com/Manav47699/Linux-Center.git
+cd Linux-Center
+./scripts/build.sh          # runs the tests, then builds
+./dist/LinuxCentre          # start it
 ```
 
-You can also double-click `dist/LinuxCentre` in your file manager. To add it to the
-app menu, accept the prompt on first launch or run `./dist/LinuxCentre --install`.
+`build.sh` leaves you with `dist/LinuxCentre` (the app) and
+`dist/LinuxCentre.tar.gz` (the same thing, ready to share). If you get
+`Permission denied`, run `bash scripts/build.sh` instead.
 
-### Quick run while developing
-
-To run without producing `dist/`, use this from the repository root:
+While hacking on it I mostly use:
 
 ```sh
 source scripts/env.sh
-go run -tags "$GOTAGS" .
+go run -tags "$GOTAGS" .        # run without building dist/
+go test ./internal/...          # unit tests
 ```
 
-Run the tests with:
+## Will it work on my computer?
+
+Short answer: almost certainly, if it's a normal desktop Linux install from the
+last five years or so.
+
+| | Supported |
+|---|---|
+| **CPU** | x86_64 and ARM64 (aarch64) |
+| **Distros** | Anything with glibc 2.31+ (2020 onwards): Ubuntu 20.04+, Debian 11+, Fedora, RHEL/Alma/Rocky 9, Linux Mint 20+, Pop!_OS, Zorin, elementary, Arch, Manjaro, EndeavourOS, openSUSE Leap and Tumbleweed, Void (glibc), Fedora Silverblue/Kinoite/Bazzite, and others |
+| **Display** | Wayland and X11. On Wayland the app draws its own title bar |
+| **Package managers** | APT, DNF, Pacman, Zypper, XBPS and rpm-ostree, plus Flatpak, Snap and fwupd (firmware) |
+| **Desktops** | Hardware, network, Bluetooth, storage, apps, services, updates and the firewall work everywhere. Desktop look-and-feel settings work best on GNOME and its relatives (Ubuntu, Budgie, Cinnamon, Pantheon); dark mode and wallpaper also work on KDE Plasma |
+
+It talks to the standard plumbing that mainstream distros already ship:
+NetworkManager, BlueZ, PipeWire or PulseAudio, systemd, polkit and udisks. If one of
+those is missing, the related page just tells you instead of crashing.
+
+**Not supported:** Alpine and other musl-based distros (the binary needs glibc),
+and distros without systemd will lose the services, sleep and keep-awake features.
+Screen resolution and multi-monitor layout depend on the compositor, so the
+Display page sends you to your desktop's own panel for those.
+
+## Is it safe?
+
+This app can do admin things (fan control, charge limit, package cleanup,
+updates, firewall), so I spent a lot of time on this part. In short:
+
+- **Your password goes to polkit, never to the app.** The first admin action shows
+  the system's normal password dialog. That starts a tiny helper that stays alive
+  only until you close Linux Centre, so you're asked once per session, not once per
+  click.
+- **No user text is pasted into a root shell.** Package names, file paths and
+  ports are quoted or validated first. Ports, for example, must look like `22`,
+  `8080/tcp` or `6000-6010/udp`.
+- **Wi-Fi passwords never show up in the process list.** They're handed to
+  NetworkManager on standard input rather than as command arguments, which any
+  user on the machine could read.
+- **"Delete permanently" won't touch the OS.** System folders (`/usr`, `/etc`,
+  `/boot`, `/var/lib`…) and your home folder itself are blocked, even if you
+  reach them through a symlink.
+- **It doesn't phone home.** No telemetry, no accounts, no network calls of its
+  own. The only network traffic is what your package managers do when you
+  press *Check for updates*.
+
+If you find a security problem, please open an issue (or contact me privately if
+it's serious) and I'll fix it as fast as I can.
+
+## Things I learned building this
+
+Some of these took me embarrassingly long to figure out:
+
+- **`/sys` is amazing.** Battery health, fan speeds, CPU frequency, GPU clocks and
+  backlight brightness are all just files you can read. Most "system monitor" apps
+  are a nice face on top of `/sys/class/...`.
+- **Every distro is the same and different.** APT, DNF and Pacman all do the same
+  job but print completely different output, so each needs its own parser. Those
+  parsers have unit tests now, because they broke more than once.
+- **Firmware forgets your charge limit on every boot.** The fix is a tiny systemd
+  unit that writes the value again at startup.
+- **Command-line arguments are public.** Anyone on the machine can read them from
+  `/proc/<pid>/cmdline`, which is why passwords should never be passed as
+  arguments. I didn't know this when I started.
+- **Gio is a really nice GUI toolkit for Go.** It's immediate-mode and
+  GPU-rendered, and it means the whole app is one ~13 MB file with no GTK or Qt
+  dependency.
+
+## How the code is laid out
+
+```
+main.go, app.go        window, title bar, sidebar, navigation and search
+page_*.go              one file per page (page_firewall.go, page_storage.go, …)
+pages_common.go        glue between switches/sliders and desktop settings
+internal/ui            theme (Inter font, light/dark palettes) and widgets
+internal/sys           everything that touches the machine: /proc, /sys, nmcli,
+                       bluetoothctl, wpctl, systemctl, ufw, fwupd, D-Bus…
+                       exec.go holds the one-password-per-session root helper
+assets/icon.svg        the app icon (rasterised by cmd/mkicon at build time)
+.github/workflows      CI: tests plus x86_64 and ARM64 release builds
+```
+
+Handy developer flags:
 
 ```sh
-go test ./internal/...
+./dist/LinuxCentre --snapshot ./shots [light|dark] [page]   # render pages to PNG (hides your hostname)
+./dist/LinuxCentre --install | --uninstall                  # add/remove the app-menu entry
+./dist/LinuxCentre --version
+go run ./cmd/probe                                          # print what the backend detects
 ```
 
-### Developer flags
+## Releasing (note to self)
 
-```sh
-dist/LinuxCentre --snapshot ./shots [light|dark] [page]   # render pages to PNG off-screen
-dist/LinuxCentre --install | --uninstall                  # add/remove the app-menu entry
-go run ./cmd/probe [dir]                                  # print what the backend detects
-```
+Pushing a tag like `v1.1.0` makes GitHub Actions build both architectures inside
+Ubuntu 20.04 (so the binaries only need glibc 2.31) and attach them to a new
+release automatically.
 
-## Project layout
+## Credits
 
-```
-main.go, app.go        window, custom title bar, sidebar, navigation, search
-page_*.go              one file per settings page
-pages_common.go        bindings between controls and desktop settings, grids, stat cards
-internal/ui            theme (Inter font, light and dark palettes) and widgets
-internal/sys           the machine: /proc, /sys, nmcli, bluetoothctl, wpctl, systemctl, …
-                       exec.go holds the one-time-password root helper
-assets/icon.svg        app icon (rasterised by cmd/mkicon at build time)
-```
+- Built with [Gio](https://gioui.org) and [godbus](https://github.com/godbus/dbus).
+- Icons are Google's [Material Design icons](https://fonts.google.com/icons).
+- Font: [Inter](https://rsms.me/inter/), under the SIL Open Font License (see
+  `internal/ui/fonts/OFL.txt`).
 
-Built with [Gio](https://gioui.org): GPU-rendered, native Wayland and X11, no GTK or
-Qt dependency. Inter is licensed under the SIL Open Font License (see
-`internal/ui/fonts/OFL.txt`).
+<div align="center">
+<sub>Made on Linux, for people who'd rather click than type commands. 🐧</sub>
+</div>

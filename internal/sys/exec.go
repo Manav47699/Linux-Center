@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -49,10 +50,22 @@ func Run(name string, args ...string) (string, error) {
 }
 
 func RunTimeout(d time.Duration, name string, args ...string) (string, error) {
+	return runInput(d, nil, name, args...)
+}
+
+// RunInput is RunTimeout with data fed to the command's standard input.
+// Secrets (Wi-Fi passwords and the like) go through here so they never
+// show up in the process list, where any user on the machine can read them.
+func RunInput(d time.Duration, input string, name string, args ...string) (string, error) {
+	return runInput(d, strings.NewReader(input), name, args...)
+}
+
+func runInput(d time.Duration, stdin io.Reader, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), d)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANG=C")
+	cmd.Stdin = stdin
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -280,6 +293,10 @@ func ServeRootHelper() {
 	os.Setenv("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
 	os.Setenv("DEBIAN_FRONTEND", "noninteractive")
 	os.Setenv("LC_ALL", "C")
+	// Start from a predictable place: files root creates are not world
+	// writable, and relative paths never resolve inside the user's folder.
+	syscall.Umask(0o022)
+	os.Chdir("/")
 	serveHelper(os.Stdin, os.Stdout)
 }
 

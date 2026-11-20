@@ -137,11 +137,11 @@ After=multi-user.target
 
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'echo %d > %s'
+ExecStart=/bin/sh -c %s
 
 [Install]
 WantedBy=multi-user.target
-`, percent, b.ChargeLimitPath)
+`, systemdQuote(fmt.Sprintf("echo %d > %s", percent, Quote(b.ChargeLimitPath))))
 		script = fmt.Sprintf("echo %d > %s && cat > %s <<'LCEOF'\n%sLCEOF\nsystemctl daemon-reload && systemctl enable linux-centre-charge-limit.service", percent, p, chargeLimitUnit, unit)
 	}
 	_, err := RunRoot(script)
@@ -257,15 +257,39 @@ func LockScreen() error {
 }
 
 func LogOut() error {
+	// Ask the running desktop first: with several desktops installed, the
+	// first tool found on PATH may belong to a different one.
+	de := strings.ToUpper(os.Getenv("XDG_CURRENT_DESKTOP"))
+	try := func(name string, args ...string) bool {
+		return Has(name) && Start(name, args...) == nil
+	}
 	switch {
-	case Has("gnome-session-quit"):
-		return Start("gnome-session-quit", "--logout", "--no-prompt")
-	case Has("qdbus"):
-		return Start("qdbus", "org.kde.ksmserver", "/KSMServer", "logout", "0", "0", "0")
-	case Has("cinnamon-session-quit"):
-		return Start("cinnamon-session-quit", "--logout", "--no-prompt")
-	case Has("xfce4-session-logout"):
-		return Start("xfce4-session-logout", "--logout")
+	case strings.Contains(de, "KDE"):
+		for _, q := range []string{"qdbus6", "qdbus-qt6", "qdbus", "qdbus-qt5"} {
+			if try(q, "org.kde.Shutdown", "/Shutdown", "logout") {
+				return nil
+			}
+		}
+	case strings.Contains(de, "CINNAMON") || strings.Contains(de, "X-CINNAMON"):
+		if try("cinnamon-session-quit", "--logout", "--no-prompt") {
+			return nil
+		}
+	case strings.Contains(de, "XFCE"):
+		if try("xfce4-session-logout", "--logout") {
+			return nil
+		}
+	case strings.Contains(de, "MATE"):
+		if try("mate-session-save", "--logout") {
+			return nil
+		}
+	case strings.Contains(de, "LXQT"):
+		if try("lxqt-leave", "--logout") {
+			return nil
+		}
+	case strings.Contains(de, "GNOME") || strings.Contains(de, "UNITY") || strings.Contains(de, "BUDGIE") || strings.Contains(de, "PANTHEON"):
+		if try("gnome-session-quit", "--logout", "--no-prompt") {
+			return nil
+		}
 	}
 	id := os.Getenv("XDG_SESSION_ID")
 	if id == "" {
@@ -273,11 +297,6 @@ func LogOut() error {
 	}
 	_, err := Run("loginctl", "terminate-session", id)
 	return err
-}
-
-func RebootRequired() bool {
-	_, err := os.Stat("/var/run/reboot-required")
-	return err == nil
 }
 
 func parseUint(s string) int {

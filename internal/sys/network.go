@@ -199,20 +199,122 @@ func SavedWifi() []string {
 	return names
 }
 
-func ConnectWifi(ssid, password string) error {
-	var err error
+// ConnectWifi joins a network. security is the SECURITY column from the
+// scan ("WPA2", "WPA1 WPA2", "WPA3", "WEP", ...) and decides how the
+// profile is set up when a password is given.
+//
+// The password is never put on nmcli's command line: arguments are visible
+// to every user on the machine through /proc. Instead the profile is
+// created without it and the secret is written to `nmcli connection edit`
+// on standard input.
+func ConnectWifi(ssid, security, password string) error {
 	if password == "" {
 		// Known network or open network.
-		if _, e := RunTimeout(45*time.Second, "nmcli", "con", "up", "id", ssid); e == nil {
-			return nil
+		if profileExists(ssid) {
+			_, err := RunTimeout(45*time.Second, "nmcli", "con", "up", "id", ssid)
+			return wifiError(err)
 		}
-		_, err = RunTimeout(45*time.Second, "nmcli", "dev", "wifi", "connect", ssid)
-	} else {
-		_, err = RunTimeout(45*time.Second, "nmcli", "dev", "wifi", "connect", ssid, "password", password)
+		_, err := RunTimeout(45*time.Second, "nmcli", "dev", "wifi", "connect", ssid)
+		return wifiError(err)
 	}
-	if err != nil && strings.Contains(strings.ToLower(err.Error()), "secrets were required") {
-		// A failed attempt leaves a broken profile behind; clean it up.
-		Run("nmcli", "con", "delete", "id", ssid)
+	if strings.ContainsAny(password, "\n\r") {
+		return errors.New("The password can't contain line breaks")
+	}
+	sec := strings.ToUpper(security)
+	var keyMgmt, secretKey string
+	var extra []string
+	switch {
+	case strings.Contains(sec, "802.1X"):
+		return errors.New("Enterprise (802.1X) networks need extra details; set this one up in your desktop's network settings")
+	case strings.Contains(sec, "WEP"):
+		keyMgmt, secretKey = "none", "802-11-wireless-security.wep-key0"
+		// 5/13 characters or 10/26 hex digits are raw keys; anything else
+		// is a passphrase.
+		kt := "2"
+		switch len(password) {
+		case 5, 10, 13, 26:
+			kt = "1"
+		}
+		extra = []string{"wifi-sec.wep-key-type", kt}
+	case strings.Contains(sec, "WPA3") && !strings.Contains(sec, "WPA2") && !strings.Contains(sec, "WPA1"):
+		keyMgmt, secretKey = "sae", "802-11-wireless-security.psk"
+	default:
+		keyMgmt, secretKey = "wpa-psk", "802-11-wireless-security.psk"
+	}
+
+	existed := profileExists(ssid)
+	if existed {
+		args := append([]string{"con", "modify", "id", ssid, "wifi-sec.key-mgmt", keyMgmt}, extra...)
+		if _, err := Run("nmcli", args...); err != nil {
+			return err
+		}
+	} else {
+		// autoconnect stays off until the secret is stored, so
+		// NetworkManager can't race us with a password-less attempt.
+		args := append([]string{"con", "add", "type", "wifi", "ifname", "*", "con-name", ssid,
+			"ssid", ssid, "connection.autoconnect", "no", "wifi-sec.key-mgmt", keyMgmt}, extra...)
+		if _, err := Run("nmcli", args...); err != nil {
+			return err
+		}
+	}
+	cleanup := func() {
+		if !existed {
+			Run("nmcli", "con", "delete", "id", ssid)
+		}
+	}
+	if err := setSecret(ssid, secretKey, password); err != nil {
+		cleanup()
+		return err
+	}
+	if !existed {
+		// Done separately: switching autoconnect on inside the editor
+		// makes it stop and ask for confirmation.
+		Run("nmcli", "con", "modify", "id", ssid, "connection.autoconnect", "yes")
+	}
+	_, err := RunTimeout(45*time.Second, "nmcli", "con", "up", "id", ssid)
+	if err != nil {
+		cleanup()
+	}
+	return wifiError(err)
+}
+
+// setSecret stores a secret in a connection profile through nmcli's
+// interactive editor, fed on stdin.
+func setSecret(profile, key, secret string) error {
+	script := "set " + key + " " + secret + "\nsave\nquit\n"
+	out, err := RunInput(20*time.Second, script, "nmcli", "con", "edit", "id", profile)
+	if err != nil {
+		return err
+	}
+	if strings.Contains(strings.ToLower(out), "error:") {
+		for _, l := range strings.Split(out, "\n") {
+			if strings.Contains(strings.ToLower(l), "error:") {
+				// Never echo the line back if it might contain the secret.
+				if strings.Contains(l, secret) {
+					break
+				}
+				return errors.New(strings.TrimSpace(l))
+			}
+		}
+		return errors.New("NetworkManager did not accept the password")
+	}
+	if !strings.Contains(out, "successfully updated") {
+		return errors.New("NetworkManager did not save the password")
+	}
+	return nil
+}
+
+func profileExists(name string) bool {
+	_, err := Run("nmcli", "-t", "-f", "NAME", "con", "show", "id", name)
+	return err == nil
+}
+
+func wifiError(err error) error {
+	if err == nil {
+		return nil
+	}
+	low := strings.ToLower(err.Error())
+	if strings.Contains(low, "secrets were required") || strings.Contains(low, "no secrets") {
 		return errors.New("Wrong password")
 	}
 	return err
@@ -228,23 +330,64 @@ func ForgetWifi(ssid string) error {
 	return err
 }
 
+// hotspotProfile is the name `nmcli device wifi hotspot` uses too, so a
+// hotspot made by either tool is recognised by the other.
+const hotspotProfile = "Hotspot"
+
 func StartHotspot(ssid, password string) error {
-	if len(password) < 8 {
-		return errors.New("The password needs at least 8 characters")
+	ssid = strings.TrimSpace(ssid)
+	if ssid == "" {
+		return errors.New("The hotspot needs a name")
 	}
-	_, err := RunTimeout(30*time.Second, "nmcli", "dev", "wifi", "hotspot", "ssid", ssid, "password", password)
+	if len(ssid) > 32 {
+		return errors.New("The name can be at most 32 bytes long")
+	}
+	if len(password) < 8 || len(password) > 63 {
+		return errors.New("The password needs 8 to 63 characters")
+	}
+	if strings.ContainsAny(password, "\n\r") {
+		return errors.New("The password can't contain line breaks")
+	}
+	dev := ""
+	for _, d := range NetDevices() {
+		if d.Type == "wifi" {
+			dev = d.Name
+			break
+		}
+	}
+	if dev == "" {
+		return errors.New("No Wi-Fi adapter found")
+	}
+	settings := []string{"ifname", dev, "ssid", ssid, "connection.autoconnect", "no",
+		"802-11-wireless.mode", "ap", "ipv4.method", "shared", "ipv6.method", "ignore",
+		"wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.proto", "rsn",
+		"wifi-sec.pairwise", "ccmp", "wifi-sec.group", "ccmp"}
+	if profileExists(hotspotProfile) {
+		if _, err := Run("nmcli", append([]string{"con", "modify", "id", hotspotProfile}, settings...)...); err != nil {
+			return err
+		}
+	} else {
+		args := append([]string{"con", "add", "type", "wifi", "con-name", hotspotProfile}, settings...)
+		if _, err := Run("nmcli", args...); err != nil {
+			return err
+		}
+	}
+	if err := setSecret(hotspotProfile, "802-11-wireless-security.psk", password); err != nil {
+		return err
+	}
+	_, err := RunTimeout(30*time.Second, "nmcli", "con", "up", "id", hotspotProfile)
 	return err
 }
 
 func StopHotspot() error {
-	_, err := Run("nmcli", "con", "down", "id", "Hotspot")
+	_, err := Run("nmcli", "con", "down", "id", hotspotProfile)
 	return err
 }
 
 func HotspotActive() bool {
 	out, _ := Run("nmcli", "-t", "-f", "NAME", "con", "show", "--active")
 	for _, l := range strings.Split(out, "\n") {
-		if l == "Hotspot" {
+		if l == hotspotProfile {
 			return true
 		}
 	}

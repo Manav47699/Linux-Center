@@ -191,7 +191,7 @@ func volumeTitle(v Volume) string {
 }
 
 func MountVolume(dev string) (string, error) {
-	return Run("udisksctl", "mount", "-b", dev, "--no-user-interaction")
+	return Run("udisksctl", "mount", "-b", dev)
 }
 
 func UnmountVolume(dev string) error {
@@ -534,15 +534,65 @@ func MoveToTrash(path string) error {
 	return errors.New("no trash available; use Delete permanently instead")
 }
 
+// systemTrees hold the operating system itself. Files in there belong to
+// the package manager and are never deleted with administrator rights from
+// the file browser: a wrong click could leave the computer unbootable.
+var systemTrees = []string{"/bin", "/boot", "/dev", "/efi", "/etc", "/lib", "/lib32", "/lib64", "/libx32",
+	"/proc", "/root", "/run", "/sbin", "/snap", "/sys", "/usr", "/var/lib", "/var/cache/apt", "/nix", "/gnu"}
+
+// protectedDirs may contain deletable things but must never be deleted
+// themselves.
+var protectedDirs = []string{"/", "/home", "/media", "/mnt", "/opt", "/srv", "/tmp", "/var", "/var/log", "/var/tmp", "/var/cache"}
+
+func isWithin(path, dir string) bool {
+	return path == dir || strings.HasPrefix(path, dir+"/")
+}
+
+// deletionBlocked explains why a path must not be deleted, or returns "".
+func deletionBlocked(clean, home string) string {
+	if !filepath.IsAbs(clean) {
+		return "only full paths can be deleted"
+	}
+	for _, d := range protectedDirs {
+		if clean == d {
+			return clean + " is a system folder and can't be deleted"
+		}
+	}
+	if home != "" && (clean == home || clean == filepath.Dir(home)) {
+		return "your home folder can't be deleted"
+	}
+	return ""
+}
+
 func DeletePermanently(path string) error {
 	home, _ := os.UserHomeDir()
 	clean := filepath.Clean(path)
-	if clean == "/" || clean == home || clean == filepath.Dir(home) {
-		return errors.New("refusing to delete " + clean)
+	if why := deletionBlocked(clean, home); why != "" {
+		return errors.New(why)
+	}
+	for _, t := range systemTrees {
+		if isWithin(clean, t) {
+			return errors.New("this belongs to the operating system; remove the app that owns it instead")
+		}
 	}
 	err := os.RemoveAll(clean)
 	if err != nil && errors.Is(err, os.ErrPermission) {
-		_, err = RunRoot("rm -rf -- " + Quote(clean))
+		// Resolve symlinks in the parent so the check above can't be
+		// side-stepped with a link that points into a system folder.
+		parent, perr := filepath.EvalSymlinks(filepath.Dir(clean))
+		if perr != nil {
+			return err
+		}
+		real := filepath.Join(parent, filepath.Base(clean))
+		if why := deletionBlocked(real, home); why != "" {
+			return errors.New(why)
+		}
+		for _, t := range systemTrees {
+			if isWithin(real, t) {
+				return errors.New("this belongs to the operating system; remove the app that owns it instead")
+			}
+		}
+		_, err = RunRoot("rm -rf --one-file-system -- " + Quote(real))
 	}
 	return err
 }

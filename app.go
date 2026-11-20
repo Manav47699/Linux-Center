@@ -101,7 +101,7 @@ func (a *App) wantDark() bool {
 func (a *App) buildPages() {
 	a.groups = []navGroup{
 		{"", []Page{newOverviewPage(a)}},
-		{"Connections", []Page{newNetworkPage(a), newBluetoothPage(a)}},
+		{"Connections", []Page{newNetworkPage(a), newBluetoothPage(a), newFirewallPage(a)}},
 		{"Device", []Page{newDisplayPage(a), newSoundPage(a), newPowerPage(a), newGraphicsPage(a), newFansPage(a), newInputPage(a)}},
 		{"Storage & apps", []Page{newStoragePage(a), newAppsPage(a), newDefaultAppsPage(a), newStartupPage(a)}},
 		{"Personalise", []Page{newAppearancePage(a), newPrivacyPage(a), newAccessibilityPage(a), newDateTimePage(a)}},

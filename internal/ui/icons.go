@@ -128,6 +128,8 @@ var (
 	IcSleep         = mustIcon(icons.ImageBrightness3)
 	IcLogout        = mustIcon(icons.ActionExitToApp)
 	IcFirmware      = mustIcon(icons.HardwareDeveloperBoard)
+	IcCoffee        = mustIcon(icons.PlacesFreeBreakfast)
+	IcFirewall      = mustIcon(icons.HardwareSecurity)
 	IcGPU           = mustIcon(icons.HardwareVideogameAsset)
 	IcBatterySaver  = mustIcon(icons.DeviceBatteryStd)
 	IcBolt          = mustIcon(icons.ImageFlashOn)

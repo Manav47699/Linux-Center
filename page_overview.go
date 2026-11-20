@@ -47,9 +47,9 @@ type overviewPage struct {
 	ticks               int
 	sampling            bool
 
-	wifi, bt, dark, dnd, airplane, night, profile quickTile
-	profiles                                      []string
-	curProfile                                    string
+	wifi, bt, dark, dnd, airplane, night, awake, profile quickTile
+	profiles                                             []string
+	curProfile                                           string
 
 	addMenu, dismissMenu                  widget.Clickable
 	lockBtn, sleepBtn, restartBtn, offBtn widget.Clickable
@@ -67,6 +67,7 @@ func newOverviewPage(a *App) *overviewPage {
 	p.night = quickTile{title: "Night light", icon: ui.IcNight, toggle: func(on bool) error {
 		return sys.GSetBool(sys.SchemaNightLight, "night-light-enabled", on)
 	}}
+	p.awake = quickTile{title: "Keep awake", icon: ui.IcCoffee, toggle: sys.SetKeepAwake, ok: true}
 	p.profile = quickTile{title: "Power mode", icon: ui.IcSpeed}
 	p.profile.cycle = p.cycleProfile
 	return p
@@ -78,7 +79,7 @@ func (p *overviewPage) Subtitle() string {
 }
 func (p *overviewPage) Icon() *widget.Icon { return ui.IcOverview }
 func (p *overviewPage) Keywords() string {
-	return "home dashboard summary quick settings cpu memory ram usage shutdown restart lock"
+	return "home dashboard summary quick settings cpu memory ram usage shutdown restart lock keep awake caffeine stay on"
 }
 
 func (p *overviewPage) Show() {
@@ -177,6 +178,9 @@ func (p *overviewPage) Tick() {
 			set(&p.dnd, "dnd")
 			set(&p.airplane, "airplane")
 			set(&p.night, "night")
+			if !p.awake.busy {
+				p.awake.on = sys.KeepAwake()
+			}
 			if !p.profile.busy {
 				p.profiles = s.profiles
 				p.curProfile = s.profile
@@ -245,7 +249,7 @@ func (p *overviewPage) handleTile(gtx C, t *quickTile) {
 
 func (p *overviewPage) Layout(gtx C) D {
 	a, th := p.a, p.a.th
-	tiles := []*quickTile{&p.wifi, &p.bt, &p.airplane, &p.dark, &p.night, &p.dnd, &p.profile}
+	tiles := []*quickTile{&p.wifi, &p.bt, &p.airplane, &p.dark, &p.night, &p.dnd, &p.awake, &p.profile}
 	for _, t := range tiles {
 		p.handleTile(gtx, t)
 	}
@@ -504,6 +508,9 @@ func (p *overviewPage) tile(gtx C, t *quickTile) D {
 						state := t.state
 						if state == "" {
 							state = map[bool]string{true: "On", false: "Off"}[t.on]
+							if t == &p.awake && t.on {
+								state = "While this app is open"
+							}
 						}
 						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 							layout.Rigid(ui.OneLine(th.Text(ui.TBodyMed, fg, t.title)).Layout),
