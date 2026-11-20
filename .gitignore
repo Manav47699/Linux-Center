@@ -1,0 +1,34 @@
+# Build output (recreate with ./scripts/build.sh)
+dist/
+/LinuxCentre
+/linux-centre
+/linuxcentre
+/probe
+/mkicon
+*.tar.gz
+
+# Temporary files from cmd/mkicon and --snapshot runs
+*.png.tmp
+/shots/
+/snapshots/
+
+# Go
+*.test
+*.out
+coverage.*
+go.work
+go.work.sum
+vendor/
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Local environment / secrets
+.env
+.env.*
+.claude/settings.local.json
