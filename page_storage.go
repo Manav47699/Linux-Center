@@ -42,6 +42,7 @@ type storagePage struct {
 
 	vols       []*volRow
 	volsLoaded bool
+	health     driveHealthState
 
 	scanner   *sys.Scanner
 	result    *sys.ScanResult
@@ -71,11 +72,12 @@ func (p *storagePage) Title() string      { return "Storage" }
 func (p *storagePage) Subtitle() string   { return "See what's using space and free it up" }
 func (p *storagePage) Icon() *widget.Icon { return ui.IcStorage }
 func (p *storagePage) Keywords() string {
-	return "disk space drive usage clean cleanup cache trash delete large files folders usb eject mount partition"
+	return "disk space drive usage clean cleanup cache trash delete large files folders usb eject mount partition health smart nvme ssd wear self-test"
 }
 
 func (p *storagePage) Show() {
 	p.loadVolumes()
+	p.loadHealth()
 	if p.result == nil && !p.scanning {
 		p.startScan()
 	}
@@ -85,6 +87,7 @@ func (p *storagePage) Show() {
 }
 
 func (p *storagePage) Tick() {
+	p.tickHealth()
 	if p.scanning {
 		p.a.invalidate() // progress counters
 	}
@@ -281,6 +284,7 @@ func (p *storagePage) enter(n *sys.DirNode) {
 
 func (p *storagePage) handle(gtx C) {
 	a := p.a
+	p.handleHealth(gtx)
 	if p.rescan.Clicked(gtx) && !p.scanning {
 		p.startScan()
 		p.loadCleanups()
@@ -457,6 +461,7 @@ func (p *storagePage) Layout(gtx C) D {
 			return th.List(gtx, rows...)
 		})
 	}
+	blocks = append(blocks, p.healthBlocks()...)
 	blocks = append(blocks, func(gtx C) D {
 		return th.SectionWith(gtx, "Your files", func(gtx C) D {
 			if p.scanning {

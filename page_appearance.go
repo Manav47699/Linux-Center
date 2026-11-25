@@ -143,7 +143,7 @@ func (p *appearancePage) handle(gtx C) {
 	}
 	if p.pick.Clicked(gtx) {
 		Async(a, func() string {
-			path, err := sys.PickFile("Choose a wallpaper", true)
+			path, err := sys.PickFile("Choose a wallpaper", "Images", []string{"*.jpg", "*.jpeg", "*.png", "*.webp", "*.JPG", "*.JPEG", "*.PNG"})
 			if err != nil {
 				return ""
 			}

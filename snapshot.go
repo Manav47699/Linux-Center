@@ -53,6 +53,10 @@ func runSnapshot(dir string, args []string) error {
 		scale = float32(v)
 	}
 	w, h := int(1180*scale), int(780*scale)
+	// LC_SNAP_HEIGHT renders a taller window to check whole pages.
+	if v, err := strconv.Atoi(os.Getenv("LC_SNAP_HEIGHT")); err == nil && v > 0 {
+		h = int(float32(v) * scale)
+	}
 	win, err := headless.NewWindow(w, h)
 	if err != nil {
 		return err

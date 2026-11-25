@@ -17,6 +17,25 @@ func main() {
 	for _, v := range sys.Volumes() {
 		fmt.Printf("vol %+v\n", v)
 	}
+	b := sys.ReadBattery()
+	fmt.Printf("battery %s charge %+v\n", b.Dir, b.Charge)
+	cur, avail := sys.PowerProfiles()
+	fmt.Println("profiles", cur, avail)
+	e, ok := sys.ReadEPP()
+	fmt.Printf("epp %v %+v\n", ok, e)
+	kc, km := sys.KbdBacklight()
+	fmt.Println("kbd", kc, km)
+	lid, ok := sys.ReadLidSettings()
+	fmt.Printf("lid %v %+v\n", ok, lid)
+	for _, d := range sys.RecentSleepDrain() {
+		fmt.Printf("sleep %s %.1fh %.0f->%.0f (%.2f%%/h)\n", d.Start.Format("Jan 2 15:04"), d.Hours(), d.FromPct, d.ToPct, d.PerHour())
+	}
+	fmt.Println("hibernate blockers:", sys.HibernateBlockers())
+	hs, err := sys.DriveHealths()
+	fmt.Println("drive health err:", err)
+	for _, h := range hs {
+		fmt.Printf("drive %+v\n", h)
+	}
 	if len(os.Args) > 1 {
 		var s sys.Scanner
 		t := time.Now()

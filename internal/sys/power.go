@@ -11,27 +11,27 @@ import (
 )
 
 type Battery struct {
-	Present         bool
-	Name            string
-	Percent         int
-	Status          string // Charging, Discharging, Full, Not charging
-	HealthPercent   int    // full / design
-	Cycles          int
-	PowerW          float64
-	EnergyNowWh     float64
-	EnergyFullWh    float64
-	EnergyDesignWh  float64
-	TimeLeft        time.Duration
-	Technology      string
-	Vendor          string
-	Model           string
-	ChargeLimit     int // -1 when not supported
-	ChargeLimitPath string
-	OnAC            bool
+	Present        bool
+	Name           string
+	Percent        int
+	Status         string // Charging, Discharging, Full, Not charging
+	HealthPercent  int    // full / design
+	Cycles         int
+	PowerW         float64
+	EnergyNowWh    float64
+	EnergyFullWh   float64
+	EnergyDesignWh float64
+	TimeLeft       time.Duration
+	Technology     string
+	Vendor         string
+	Model          string
+	Dir            string // /sys/class/power_supply/BAT0
+	Charge         ChargeControl
+	OnAC           bool
 }
 
 func ReadBattery() Battery {
-	b := Battery{ChargeLimit: -1}
+	var b Battery
 	bats, _ := filepath.Glob("/sys/class/power_supply/BAT*")
 	if len(bats) == 0 {
 		// Some laptops use names like "CMB0" or "battery".
@@ -49,6 +49,7 @@ func ReadBattery() Battery {
 	d := bats[0]
 	b.Present = ReadFile(filepath.Join(d, "present")) != "0"
 	b.Name = filepath.Base(d)
+	b.Dir = d
 	if v, ok := ReadInt(filepath.Join(d, "capacity")); ok {
 		b.Percent = int(v)
 	}
@@ -94,14 +95,7 @@ func ReadBattery() Battery {
 			b.TimeLeft = time.Duration((b.EnergyFullWh - b.EnergyNowWh) / b.PowerW * float64(time.Hour))
 		}
 	}
-	for _, name := range []string{"charge_control_end_threshold", "charge_stop_threshold"} {
-		p := filepath.Join(d, name)
-		if v, ok := ReadInt(p); ok {
-			b.ChargeLimit = int(v)
-			b.ChargeLimitPath = p
-			break
-		}
-	}
+	b.Charge = ReadChargeControl(d)
 	return b
 }
 
@@ -115,75 +109,9 @@ func onACPower() bool {
 	return false
 }
 
-const chargeLimitUnit = "/etc/systemd/system/linux-centre-charge-limit.service"
-
-// SetChargeLimit writes the threshold and installs a tiny systemd unit so
-// the limit survives a reboot (firmware resets it otherwise).
-func SetChargeLimit(b Battery, percent int) error {
-	if b.ChargeLimitPath == "" {
-		return errors.New("this battery does not support a charge limit")
-	}
-	if percent < 50 || percent > 100 {
-		return errors.New("limit must be between 50% and 100%")
-	}
-	p := Quote(b.ChargeLimitPath)
-	var script string
-	if percent == 100 {
-		script = fmt.Sprintf("echo 100 > %s; systemctl disable --now linux-centre-charge-limit.service 2>/dev/null; rm -f %s; systemctl daemon-reload", p, chargeLimitUnit)
-	} else {
-		unit := fmt.Sprintf(`[Unit]
-Description=Battery charge limit (set by Linux Centre)
-After=multi-user.target
-
-[Service]
-Type=oneshot
-ExecStart=/bin/sh -c %s
-
-[Install]
-WantedBy=multi-user.target
-`, systemdQuote(fmt.Sprintf("echo %d > %s", percent, Quote(b.ChargeLimitPath))))
-		script = fmt.Sprintf("echo %d > %s && cat > %s <<'LCEOF'\n%sLCEOF\nsystemctl daemon-reload && systemctl enable linux-centre-charge-limit.service", percent, p, chargeLimitUnit, unit)
-	}
-	_, err := RunRoot(script)
-	return err
-}
-
 // ---------------------------------------------------------------------------
 // Power profiles and CPU tuning
 // ---------------------------------------------------------------------------
-
-func HasPowerProfiles() bool { return Has("powerprofilesctl") }
-
-func PowerProfiles() (current string, available []string) {
-	out, err := Run("powerprofilesctl", "list")
-	if err != nil {
-		return "", nil
-	}
-	// Profile headers look like "* performance:" or "  balanced:"; the
-	// indented detail lines underneath ("CpuDriver:\tintel_pstate") always
-	// carry a value after the colon.
-	for _, l := range strings.Split(out, "\n") {
-		t := strings.TrimSpace(l)
-		if !strings.HasSuffix(t, ":") {
-			continue
-		}
-		marked := strings.HasPrefix(t, "*")
-		name := strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(t, "*"), ":"))
-		if name == "" || strings.ContainsAny(name, ": \t") {
-			continue
-		}
-		if marked {
-			current = name
-		}
-		available = append([]string{name}, available...)
-	}
-	return
-}
-
-func SetPowerProfile(p string) error {
-	_, err := Run("powerprofilesctl", "set", p)
-	return err
-}
 
 func CPUGovernor() (current string, available []string) {
 	current = ReadFile("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor")
@@ -197,8 +125,10 @@ func SetCPUGovernor(g string) error {
 			return errors.New("invalid governor")
 		}
 	}
-	_, err := RunRoot(fmt.Sprintf("for f in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_governor; do echo %s > \"$f\"; done", g))
-	return err
+	if _, err := RunRoot(fmt.Sprintf("for f in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_governor; do echo %s > \"$f\"; done", g)); err != nil {
+		return err
+	}
+	return updateKeptCPU()
 }
 
 // Turbo returns whether turbo boost is enabled and whether it is
@@ -219,15 +149,19 @@ func SetTurbo(on bool) error {
 		if on {
 			v = "0"
 		}
-		_, err := RunRoot("echo " + v + " > /sys/devices/system/cpu/intel_pstate/no_turbo")
-		return err
+		if _, err := RunRoot("echo " + v + " > /sys/devices/system/cpu/intel_pstate/no_turbo"); err != nil {
+			return err
+		}
+		return updateKeptCPU()
 	}
 	v := "0"
 	if on {
 		v = "1"
 	}
-	_, err := RunRoot("echo " + v + " > /sys/devices/system/cpu/cpufreq/boost")
-	return err
+	if _, err := RunRoot("echo " + v + " > /sys/devices/system/cpu/cpufreq/boost"); err != nil {
+		return err
+	}
+	return updateKeptCPU()
 }
 
 // ---------------------------------------------------------------------------

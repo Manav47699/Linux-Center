@@ -36,6 +36,7 @@ type graphicsPage struct {
 	apps      []gpuApp
 	appsReady bool
 	pick      widget.Clickable
+	extra     gfxExtra
 }
 
 type gpuCtl struct {
@@ -68,6 +69,7 @@ func (p *graphicsPage) Keywords() string {
 }
 
 func (p *graphicsPage) Show() {
+	p.loadExtra()
 	p.Tick()
 	Async(p.a, func() bool { return sys.GPUModeKept() }, func(k bool) {
 		for _, c := range p.ctl {
@@ -237,6 +239,7 @@ func (p *graphicsPage) Layout(gtx C) D {
 		return a.Content(gtx, p, &p.list, nil, func(gtx C) D { return th.Loading(gtx, "Looking at your graphics…") })
 	}
 	p.handle(gtx)
+	p.handleExtra(gtx)
 	if len(p.gpus) == 0 {
 		return a.Content(gtx, p, &p.list, nil, func(gtx C) D {
 			return th.Card(gtx, func(gtx C) D {
@@ -276,6 +279,7 @@ func (p *graphicsPage) Layout(gtx C) D {
 			})
 		})
 	}
+	blocks = append(blocks, p.extraBlocks()...)
 	return a.Content(gtx, p, &p.list, nil, blocks...)
 }
 
@@ -380,6 +384,13 @@ func gpuSubtitle(g sys.GPU) string {
 	}
 	if g.Driver != "" {
 		parts = append(parts, g.Driver+" driver")
+	}
+	if g.PowerCapW > 0 {
+		limit := fmt.Sprintf("power limit %.0f W", g.PowerCapW)
+		if g.PowerCapMaxW > g.PowerCapW {
+			limit += fmt.Sprintf(" (up to %.0f W)", g.PowerCapMaxW)
+		}
+		parts = append(parts, limit)
 	}
 	if g.Idle {
 		parts = append(parts, "asleep while idle")

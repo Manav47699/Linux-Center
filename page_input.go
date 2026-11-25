@@ -20,6 +20,7 @@ type inputPage struct {
 	touchOn                                         gChoice
 	repeat                                          gToggle
 	hasTouchpad                                     bool
+	kb                                              layoutsUI
 }
 
 func newInputPage(a *App) Page {
@@ -41,11 +42,13 @@ func newInputPage(a *App) Page {
 	}
 }
 
-func (p *inputPage) Title() string      { return "Mouse & keyboard" }
-func (p *inputPage) Subtitle() string   { return "Pointer speed, touchpad gestures and key repeat" }
+func (p *inputPage) Title() string { return "Mouse & keyboard" }
+func (p *inputPage) Subtitle() string {
+	return "Pointer speed, touchpad, key repeat and keyboard layouts"
+}
 func (p *inputPage) Icon() *widget.Icon { return ui.IcMouse }
 func (p *inputPage) Keywords() string {
-	return "mouse touchpad trackpad tap click scroll natural speed sensitivity keyboard repeat delay left handed"
+	return "mouse touchpad trackpad tap click scroll natural speed sensitivity keyboard repeat delay left handed layout language input method ibus fcitx qwerty azerty dvorak"
 }
 
 func (p *inputPage) Show() {
@@ -57,6 +60,7 @@ func (p *inputPage) Show() {
 		ok, _ := hasTouchpad()
 		return ok
 	}, func(ok bool) { p.hasTouchpad = ok })
+	p.loadLayouts()
 }
 
 func (p *inputPage) Tick() {}
@@ -90,21 +94,23 @@ func (p *inputPage) Layout(gtx C) D {
 		}
 		return "Fast"
 	}
-	if !p.mouseSpeed.ok && !p.repeat.ok {
+	p.handleLayouts(gtx)
+	if !p.mouseSpeed.ok && !p.repeat.ok && !p.kb.supported {
 		return a.Content(gtx, p, &p.list, nil, func(gtx C) D {
 			return th.Empty(gtx, ui.IcMouse, "Not available on this desktop",
 				"Mouse and keyboard options are read from GNOME-compatible settings, which this desktop doesn't use.")
 		})
 	}
-	blocks := []W{
-		func(gtx C) D { return th.Section(gtx, "Mouse") },
-		func(gtx C) D {
-			return th.List(gtx,
-				a.sliderRow(&p.mouseSpeed, ui.IcMouse, "Pointer speed", speed),
-				a.toggleRow(&p.mouseNatural, ui.IcTouchpad, "Natural scrolling", "Content moves in the direction you scroll"),
-				a.toggleRow(&p.leftHanded, ui.IcMouse, "Left-handed", "Swap the primary and secondary buttons"),
-			)
-		},
+	var blocks []W
+	if p.mouseSpeed.ok {
+		blocks = append(blocks, func(gtx C) D { return th.Section(gtx, "Mouse") },
+			func(gtx C) D {
+				return th.List(gtx,
+					a.sliderRow(&p.mouseSpeed, ui.IcMouse, "Pointer speed", speed),
+					a.toggleRow(&p.mouseNatural, ui.IcTouchpad, "Natural scrolling", "Content moves in the direction you scroll"),
+					a.toggleRow(&p.leftHanded, ui.IcMouse, "Left-handed", "Swap the primary and secondary buttons"),
+				)
+			})
 	}
 	if p.hasTouchpad && p.tap.ok {
 		blocks = append(blocks, func(gtx C) D { return th.Section(gtx, "Touchpad") }, func(gtx C) D {
@@ -125,6 +131,9 @@ func (p *inputPage) Layout(gtx C) D {
 			a.sliderRow(&p.repeatRate, ui.IcSpeed, "Repeat speed", func(v float64) string { return fmt.Sprintf("%.0f / s", 1000/v) }),
 		)
 	}
-	blocks = append(blocks, func(gtx C) D { return th.Section(gtx, "Keyboard") }, func(gtx C) D { return th.List(gtx, rows...) })
+	if p.repeat.ok {
+		blocks = append(blocks, func(gtx C) D { return th.Section(gtx, "Keyboard") }, func(gtx C) D { return th.List(gtx, rows...) })
+	}
+	blocks = append(blocks, p.layoutBlocks()...)
 	return a.Content(gtx, p, &p.list, nil, blocks...)
 }

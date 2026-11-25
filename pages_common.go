@@ -328,3 +328,15 @@ func layoutOffset(gtx C, x, y int) op.TransformStack {
 func clipRRect(gtx C, sz image.Point, r int) clip.Stack {
 	return clip.UniformRRect(image.Rectangle{Max: sz}, r).Push(gtx.Ops)
 }
+
+// flexRow lays widgets out left to right with a small gap.
+func flexRow(gtx C, ws ...W) D {
+	children := make([]layout.FlexChild, 0, len(ws)*2)
+	for i, w := range ws {
+		if i > 0 {
+			children = append(children, layout.Rigid(ui.Spacer(8, 0)))
+		}
+		children = append(children, layout.Rigid(w))
+	}
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+}

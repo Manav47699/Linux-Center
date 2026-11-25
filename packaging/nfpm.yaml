@@ -1,0 +1,39 @@
+# Builds .deb and .rpm packages from dist/LinuxCentre with nfpm
+# (https://nfpm.goreleaser.com):
+#   VERSION=1.2.0 ARCH=amd64 nfpm package -f packaging/nfpm.yaml -p deb -t dist/
+#   VERSION=1.2.0 ARCH=amd64 nfpm package -f packaging/nfpm.yaml -p rpm -t dist/
+name: linux-centre
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: admin
+priority: optional
+maintainer: Linux Centre <noreply@github.com>
+description: |
+  One app for all the settings you'd normally need five apps and a terminal
+  for: battery health and charge limits, fans and temperatures, storage
+  cleanup and drive health, apps, updates, firewall, printers and more.
+homepage: https://github.com/Manav47699/Linux-Center
+recommends:
+  - policykit-1
+  - network-manager
+  - udisks2
+contents:
+  - src: dist/LinuxCentre
+    dst: /usr/bin/linux-centre
+    file_info:
+      mode: 0755
+  - src: packaging/io.github.linuxcentre.LinuxCentre.desktop
+    dst: /usr/share/applications/io.github.linuxcentre.LinuxCentre.desktop
+  - src: assets/icon.png
+    dst: /usr/share/icons/hicolor/256x256/apps/io.github.linuxcentre.LinuxCentre.png
+  - src: assets/icon.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/io.github.linuxcentre.LinuxCentre.svg
+  - src: packaging/io.github.linuxcentre.LinuxCentre.policy
+    dst: /usr/share/polkit-1/actions/io.github.linuxcentre.LinuxCentre.policy
+overrides:
+  rpm:
+    recommends:
+      - polkit
+      - NetworkManager
+      - udisks2

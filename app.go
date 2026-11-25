@@ -102,10 +102,10 @@ func (a *App) buildPages() {
 	a.groups = []navGroup{
 		{"", []Page{newOverviewPage(a)}},
 		{"Connections", []Page{newNetworkPage(a), newBluetoothPage(a), newFirewallPage(a)}},
-		{"Device", []Page{newDisplayPage(a), newSoundPage(a), newPowerPage(a), newGraphicsPage(a), newFansPage(a), newInputPage(a)}},
+		{"Device", []Page{newDisplayPage(a), newSoundPage(a), newPrintersPage(a), newPowerPage(a), newGraphicsPage(a), newFansPage(a), newLaptopPage(a), newInputPage(a)}},
 		{"Storage & apps", []Page{newStoragePage(a), newAppsPage(a), newDefaultAppsPage(a), newStartupPage(a)}},
 		{"Personalise", []Page{newAppearancePage(a), newPrivacyPage(a), newAccessibilityPage(a), newDateTimePage(a)}},
-		{"System", []Page{newTasksPage(a), newServicesPage(a), newUpdatesPage(a), newAboutPage(a)}},
+		{"System", []Page{newHealthPage(a), newUsersPage(a), newTasksPage(a), newServicesPage(a), newUpdatesPage(a), newDriversPage(a), newAboutPage(a)}},
 	}
 	for _, g := range a.groups {
 		for _, p := range g.pages {
@@ -505,6 +505,14 @@ func (a *App) navItems() []W {
 		return items
 	}
 	for _, g := range a.groups {
+		var shown []Page
+		for _, p := range g.pages {
+			if h, ok := p.(interface{ Hidden() bool }); ok && h.Hidden() {
+				continue
+			}
+			shown = append(shown, p)
+		}
+		g.pages = shown
 		if g.title != "" {
 			title := g.title
 			items = append(items, func(gtx C) D {
@@ -554,6 +562,13 @@ func (a *App) navItem(p Page) W {
 									ts = ui.TBodyMed
 								}
 								return ui.OneLine(th.Text(ts, col, p.Title())).Layout(gtx)
+							}),
+							layout.Rigid(func(gtx C) D {
+								b, ok := p.(interface{ Badge() int })
+								if !ok || b.Badge() == 0 {
+									return D{}
+								}
+								return th.Badge(gtx, itoa(b.Badge()), th.P.Danger, ui.WithAlpha(th.P.Danger, 0x22))
 							}),
 						)
 					})

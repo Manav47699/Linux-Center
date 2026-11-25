@@ -39,18 +39,23 @@ helps.
 | | |
 |---|---|
 | 🏠 **Overview** | Live CPU, memory, storage, battery and temperature, plus quick toggles: Wi-Fi, Bluetooth, airplane mode, dark style, night light, do not disturb, **keep awake** and power mode |
-| 📶 **Wi-Fi & network** | Scan, connect, forget networks, IP/DNS details, wired status and a one-click **Wi-Fi hotspot** |
+| 📶 **Wi-Fi & network** | Scan, connect, forget networks, IP/DNS details, wired status, a one-click **Wi-Fi hotspot**, **metered connections**, **Wake-on-LAN** and **VPN import** (WireGuard `.conf`, OpenVPN `.ovpn`) *(new)* |
 | 🔵 **Bluetooth** | Pair, connect and forget devices, and see their battery levels |
-| 🛡️ **Firewall** *(new)* | Turn ufw or firewalld on or off, see what's allowed in, open a port or a common app (SSH, KDE Connect) in one click |
-| 🖥️ **Display & sound** | Brightness, night light schedule, volume, input/output device, over-amplification |
-| 🔋 **Battery & power** | Battery health and charge cycles, a **charge limit** that survives reboots, power modes, CPU governor, turbo boost, sleep timers, restart into BIOS |
-| 🎮 **Graphics** | GPU load and clocks, performance modes, NVIDIA PRIME, "run this app on the dedicated GPU" |
+| 🛡️ **Firewall** | Turn ufw or firewalld on or off, see what's allowed in, open a port or a common app (SSH, KDE Connect) in one click |
+| 🖥️ **Display & sound** | Brightness, night light, **resolution, refresh rate, scaling and arrangement** with a 15-second "keep these settings?" safety net (GNOME, KDE, wlroots, X11), **external monitor brightness** (DDC/CI), rotation lock, volume, input/output device, over-amplification |
+| 🖨️ **Printers** *(new)* | Finds network and USB printers and adds them without drivers (IPP Everywhere), default printer, test page, print queue, scanners |
+| 🔋 **Battery & power** | Battery health and charge cycles, a **charge limit** that survives reboots and sleep (now on Lenovo IdeaPad, Dell, Huawei, LG Gram and Apple Silicon too), pause charging, power modes, CPU energy preference, governor and turbo (optionally **kept after restart**), **keyboard backlight**, **lid and power-button actions**, **sleep mode and battery drain while asleep**, what can wake the computer, swap and why hibernate isn't offered, restart into BIOS |
+| 🎮 **Graphics** | GPU load and clocks, performance modes, NVIDIA PRIME, "run this app on the dedicated GPU", **GPU power limit** (AMD, NVIDIA), GameMode and MangoHud |
+| 💻 **Laptop features** *(new)* | Vendor switches from mainline drivers: Fn lock, USB charging while off, camera switch, reader mode, fan modes, GPU MUX, and power limits on ASUS ROG/TUF and Lenovo Legion (firmware-attributes). Hidden on computers without them |
+| ⌨️ **Mouse & keyboard** | Pointer and touchpad options, key repeat, **keyboard layouts** (GNOME, KDE, Cinnamon, Xfce) and the login-screen layout |
 | 🌡️ **Fans & temperature** | Every sensor the kernel exposes, fan RPM, **manual fan speed** where the hardware allows it, ThinkPad fan levels |
-| 💾 **Storage** | Drives (mount and eject), an Android-style breakdown of what's eating your space, **one-click cleanup**, largest files and folders, and a file browser with delete |
+| 💾 **Storage** | Drives (mount and eject), **drive health** for SSDs and hard drives *(new)*, an Android-style breakdown of what's eating your space, **one-click cleanup**, largest files and folders, and a file browser with delete |
 | 📦 **Apps** | Every installed app (system packages, Flatpak, Snap, AppImage) with size, and an uninstall that **shows what else gets removed first** |
 | 🚀 **Startup & default apps** | What opens at login, which app opens links, music, PDFs… |
 | 🎨 **Personalise** | Light/dark, accent colour, wallpapers, dock, hot corner, privacy, accessibility, date and time |
-| ⚙️ **System** | Task manager, systemd services, **updates for every package source** (now including **firmware updates** via fwupd), and an About page |
+| 🩺 **Health & security** *(new)* | Failed services explained in plain words (with *Try again* and *Show log*), this boot's errors with "usually harmless" labels, Secure Boot, disk encryption, firewall and firmware security status, what slows down startup, Raspberry Pi power warnings, and a **help report** for forums with personal details hidden |
+| 👥 **Users** *(new)* | Add and remove accounts, administrator or standard, passwords, pictures, automatic login, and **fingerprint** enrolment |
+| ⚙️ **System** | Task manager, systemd services, **updates for every package source** (including **firmware updates** via fwupd) with **restore points** (Timeshift, Snapper), **drivers & kernels** (NVIDIA and Broadcom drivers, start an older kernel once), and an About page |
 
 Anything your desktop doesn't support is hidden instead of showing a switch that
 does nothing.
@@ -191,7 +196,7 @@ last five years or so.
 | **Distros** | Anything with glibc 2.31+ (2020 onwards): Ubuntu 20.04+, Debian 11+, Fedora, RHEL/Alma/Rocky 9, Linux Mint 20+, Pop!_OS, Zorin, elementary, Arch, Manjaro, EndeavourOS, openSUSE Leap and Tumbleweed, Void (glibc), Fedora Silverblue/Kinoite/Bazzite, and others |
 | **Display** | Wayland and X11. On Wayland the app draws its own title bar |
 | **Package managers** | APT, DNF, Pacman, Zypper, XBPS and rpm-ostree, plus Flatpak, Snap and fwupd (firmware) |
-| **Desktops** | Hardware, network, Bluetooth, storage, apps, services, updates and the firewall work everywhere. Desktop look-and-feel settings work best on GNOME and its relatives (Ubuntu, Budgie, Cinnamon, Pantheon); dark mode and wallpaper also work on KDE Plasma |
+| **Desktops** | Hardware, network, Bluetooth, storage, apps, services, updates and the firewall work everywhere. Desktop settings work best on GNOME and its relatives (Ubuntu, Budgie, Pantheon); Cinnamon uses its own settings keys; on KDE Plasma and Xfce the settings that have an equivalent (night light, key repeat, cursor size, screen lock, animations, text size, keyboard layouts) are translated and the rest are hidden |
 
 It talks to the standard plumbing that mainstream distros already ship:
 NetworkManager, BlueZ, PipeWire or PulseAudio, systemd, polkit and udisks. If one of
@@ -220,6 +225,9 @@ updates, firewall), so I spent a lot of time on this part. In short:
 - **"Delete permanently" won't touch the OS.** System folders (`/usr`, `/etc`,
   `/boot`, `/var/lib`…) and your home folder itself are blocked, even if you
   reach them through a symlink.
+- **Help reports stay on your computer.** The report hides your name, computer
+  name, network names and addresses by default, and shows you every line
+  before you copy or save it. Nothing is uploaded.
 - **It doesn't phone home.** No telemetry, no accounts, no network calls of its
   own. The only network traffic is what your package managers do when you
   press *Check for updates*.
@@ -265,13 +273,22 @@ Handy developer flags:
 ```sh
 ./dist/LinuxCentre --snapshot ./shots [light|dark] [page]   # render pages to PNG (hides your hostname)
 ./dist/LinuxCentre --install | --uninstall                  # add/remove the app-menu entry
+./dist/LinuxCentre --report [--no-redact]                   # print a help report (personal details hidden by default)
+./dist/LinuxCentre status | get <setting> | set <setting> <value>   # command-line mode; `help` lists settings
 ./dist/LinuxCentre --version
 go run ./cmd/probe                                          # print what the backend detects
 ```
 
+## Packages
+
+`packaging/` has an [nfpm](https://nfpm.goreleaser.com) config for `.deb` and
+`.rpm` (CI builds them on every tag), a `PKGBUILD` for an AUR `linux-centre-bin`
+package, and a polkit policy so the password prompt says "Linux Centre" when the
+app is installed system-wide.
+
 ## Releasing (note to self)
 
-Pushing a tag like `v1.1.0` makes GitHub Actions build both architectures inside
+Pushing a tag like `v1.2.0` makes GitHub Actions build both architectures inside
 Ubuntu 20.04 (so the binaries only need glibc 2.31) and attach them to a new
 release automatically.
 

@@ -64,6 +64,10 @@ type GPU struct {
 	Level  string
 	Levels []string
 
+	// AMD board power limit and the most the card allows, in watts
+	// (0 when unknown).
+	PowerCapW, PowerCapMaxW float64
+
 	Mode GPUMode
 }
 
@@ -252,6 +256,14 @@ func readAMD(g *GPU) {
 					g.CurMHz, _ = strconv.Atoi(strings.TrimSuffix(strings.ToLower(f), "mhz"))
 				}
 			}
+		}
+	}
+	if hw := firstGlob(dev + "/hwmon/hwmon*/power1_cap"); hw != "" {
+		if v, ok := ReadInt(hw); ok {
+			g.PowerCapW = float64(v) / 1e6
+		}
+		if v, ok := ReadInt(hw + "_max"); ok {
+			g.PowerCapMaxW = float64(v) / 1e6
 		}
 	}
 	g.Level = ReadFile(dev + "/power_dpm_force_performance_level")

@@ -52,6 +52,7 @@ type overviewPage struct {
 	curProfile                                           string
 
 	addMenu, dismissMenu                  widget.Clickable
+	healthOpen                            widget.Clickable
 	lockBtn, sleepBtn, restartBtn, offBtn widget.Clickable
 }
 
@@ -271,6 +272,12 @@ func (p *overviewPage) Layout(gtx C) D {
 	if !a.cfg.MenuPromptDone && !sys.IsIntegrated() {
 		blocks = append(blocks, p.menuBanner)
 	}
+	if hp := p.healthPage(); hp != nil && len(hp.Alerts()) > 0 {
+		if p.healthOpen.Clicked(gtx) {
+			a.Navigate(hp)
+		}
+		blocks = append(blocks, func(gtx C) D { return p.alertBanner(gtx, hp.Alerts()) })
+	}
 	blocks = append(blocks, p.hero, func(gtx C) D { return th.Section(gtx, "Right now") }, p.stats)
 	var visible []*quickTile
 	for _, t := range tiles {
@@ -310,6 +317,46 @@ func (p *overviewPage) menuBanner(gtx C) D {
 					layout.Rigid(th.Button(&p.dismissMenu, "Not now", ui.Ghost).Layout),
 					layout.Rigid(ui.Spacer(8, 0)),
 					layout.Rigid(th.Button(&p.addMenu, "Add to menu", ui.Primary).Layout),
+				)
+			})
+		})
+	})
+}
+
+func (p *overviewPage) healthPage() *healthPage {
+	for _, pg := range p.a.pages {
+		if hp, ok := pg.(*healthPage); ok {
+			return hp
+		}
+	}
+	return nil
+}
+
+func (p *overviewPage) alertBanner(gtx C, alerts []string) D {
+	th := p.a.th
+	sub := ""
+	if len(alerts) > 1 {
+		sub = strings.Join(alerts[1:], ". ")
+	}
+	return layout.Inset{Top: ui.S3, Bottom: ui.S2}.Layout(gtx, func(gtx C) D {
+		return th.Card(gtx, func(gtx C) D {
+			return layout.UniformInset(ui.S4).Layout(gtx, func(gtx C) D {
+				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+					layout.Rigid(func(gtx C) D { return th.IconTile(gtx, ui.IcWarning, th.P.Warning, 40) }),
+					layout.Rigid(ui.Spacer(14, 0)),
+					layout.Flexed(1, func(gtx C) D {
+						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+							layout.Rigid(th.Title(alerts[0]).Layout),
+							layout.Rigid(func(gtx C) D {
+								if sub == "" {
+									return D{}
+								}
+								return th.Muted(sub).Layout(gtx)
+							}),
+						)
+					}),
+					layout.Rigid(ui.Spacer(12, 0)),
+					layout.Rigid(th.Button(&p.healthOpen, "See details", ui.Secondary).Layout),
 				)
 			})
 		})

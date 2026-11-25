@@ -73,12 +73,24 @@ jobs:
           tar -C dist -czf "dist/LinuxCentre-${{ matrix.arch }}.tar.gz" LinuxCentre
           (cd dist && sha256sum "LinuxCentre-${{ matrix.arch }}.tar.gz" > "LinuxCentre-${{ matrix.arch }}.tar.gz.sha256")
 
+      - name: Build .deb and .rpm
+        env:
+          GOTOOLCHAIN: local
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.43.0
+          export VERSION="$(./dist/LinuxCentre --version | awk '{print $3}' | sed 's/^dev-/0.0.0~dev-/')"
+          export ARCH="${{ matrix.goarch }}"
+          "$(go env GOPATH)/bin/nfpm" package -f packaging/nfpm.yaml -p deb -t dist/
+          "$(go env GOPATH)/bin/nfpm" package -f packaging/nfpm.yaml -p rpm -t dist/
+
       - uses: actions/upload-artifact@v4
         with:
           name: LinuxCentre-${{ matrix.arch }}
           path: |
             dist/LinuxCentre-${{ matrix.arch }}.tar.gz
             dist/LinuxCentre-${{ matrix.arch }}.tar.gz.sha256
+            dist/*.deb
+            dist/*.rpm
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')

@@ -26,6 +26,11 @@ type displayPage struct {
 	night     gToggle
 	nightAuto gToggle
 	nightTemp gSlider
+
+	scr              screensUI
+	hasAccelerometer bool
+	ddc              ddcUI
+	rot              gToggle
 }
 
 func newDisplayPage(a *App) Page {
@@ -33,18 +38,21 @@ func newDisplayPage(a *App) Page {
 		night:     gToggle{schema: sys.SchemaNightLight, key: "night-light-enabled"},
 		nightAuto: gToggle{schema: sys.SchemaNightLight, key: "night-light-schedule-automatic"},
 		nightTemp: gSlider{schema: sys.SchemaNightLight, key: "night-light-temperature", min: 4700, max: 1700, uint: true},
+		rot:       gToggle{schema: "org.gnome.settings-daemon.peripherals.touchscreen", key: "orientation-lock"},
 	}
 }
 
 func (p *displayPage) Title() string      { return "Display" }
-func (p *displayPage) Subtitle() string   { return "Brightness, night light and connected screens" }
+func (p *displayPage) Subtitle() string   { return "Brightness, night light, resolution and arrangement" }
 func (p *displayPage) Icon() *widget.Icon { return ui.IcDisplay }
 func (p *displayPage) Keywords() string {
-	return "screen monitor brightness night light blue light warm resolution hdmi external"
+	return "screen monitor brightness night light blue light warm resolution refresh rate hz scale scaling hidpi arrangement multiple monitors hdmi external ddc rotation"
 }
 
 func (p *displayPage) Show() {
-	p.a.loadSettings([]*gToggle{&p.night, &p.nightAuto}, nil, []*gSlider{&p.nightTemp})
+	p.a.loadSettings([]*gToggle{&p.night, &p.nightAuto, &p.rot}, nil, []*gSlider{&p.nightTemp})
+	p.loadScreens()
+	p.loadDDC()
 	type st struct {
 		bl   sys.Backlight
 		ok   bool
@@ -102,6 +110,8 @@ func (p *displayPage) Layout(gtx C) D {
 	} else if p.throttle.Pending() {
 		gtx.Execute(invalidateSoon(gtx))
 	}
+	p.handleScreens(gtx)
+	p.handleDDC(gtx)
 	if p.openSettings.Clicked(gtx) {
 		a.Do("", sys.OpenDisplaySettings, nil)
 	}
@@ -126,39 +136,49 @@ func (p *displayPage) Layout(gtx C) D {
 	if p.night.ok {
 		blocks = append(blocks, func(gtx C) D { return th.Section(gtx, "Night light") }, func(gtx C) D { return th.List(gtx, nightRows...) })
 	}
-	blocks = append(blocks, func(gtx C) D {
-		return th.SectionWith(gtx, "Screens", func(gtx C) D {
-			return th.Button(&p.openSettings, "Resolution & arrangement", ui.Ghost).WithIcon(ui.IcOpen).WithSmall().Layout(gtx)
+	blocks = append(blocks, p.ddcBlocks()...)
+	if p.hasAccelerometer && p.rot.ok {
+		blocks = append(blocks, func(gtx C) D { return th.Section(gtx, "Rotation") }, func(gtx C) D {
+			return th.List(gtx, a.toggleRow(&p.rot, ui.IcRotation, "Rotation lock", "Stop the screen turning when you rotate the device"))
 		})
-	})
-	if len(p.monitors) == 0 {
-		blocks = append(blocks, func(gtx C) D {
-			return th.Card(gtx, func(gtx C) D {
-				if !p.loaded {
-					return th.Loading(gtx, "Detecting screens…")
-				}
-				return th.Empty(gtx, ui.IcDisplay, "No screen information", "Your graphics driver doesn't report connected screens.")
-			})
-		})
+	}
+	if sb := p.screenBlocks(); len(sb) > 0 {
+		blocks = append(blocks, sb...)
 	} else {
 		blocks = append(blocks, func(gtx C) D {
-			rows := make([]W, len(p.monitors))
-			for i, m := range p.monitors {
-				m := m
-				rows[i] = func(gtx C) D {
-					ic := ui.IcDisplay
-					if m.Builtin {
-						ic = ui.IcLaptop
-					}
-					sub := m.Connector
-					if m.Resolution != "" {
-						sub = m.Resolution + " · " + m.Connector
-					}
-					return th.Row(gtx, ui.Row{Leading: func(gtx C) D { return th.IconTile(gtx, ic, th.P.Accent, 36) }, Title: m.Title, Subtitle: sub})
-				}
-			}
-			return th.List(gtx, rows...)
+			return th.SectionWith(gtx, "Screens", func(gtx C) D {
+				return th.Button(&p.openSettings, "Resolution & arrangement", ui.Ghost).WithIcon(ui.IcOpen).WithSmall().Layout(gtx)
+			})
 		})
+		if len(p.monitors) == 0 {
+			blocks = append(blocks, func(gtx C) D {
+				return th.Card(gtx, func(gtx C) D {
+					if !p.loaded {
+						return th.Loading(gtx, "Detecting screens…")
+					}
+					return th.Empty(gtx, ui.IcDisplay, "No screen information", "Your graphics driver doesn't report connected screens.")
+				})
+			})
+		} else {
+			blocks = append(blocks, func(gtx C) D {
+				rows := make([]W, len(p.monitors))
+				for i, m := range p.monitors {
+					m := m
+					rows[i] = func(gtx C) D {
+						ic := ui.IcDisplay
+						if m.Builtin {
+							ic = ui.IcLaptop
+						}
+						sub := m.Connector
+						if m.Resolution != "" {
+							sub = m.Resolution + " · " + m.Connector
+						}
+						return th.Row(gtx, ui.Row{Leading: func(gtx C) D { return th.IconTile(gtx, ic, th.P.Accent, 36) }, Title: m.Title, Subtitle: sub})
+					}
+				}
+				return th.List(gtx, rows...)
+			})
+		}
 	}
 	return a.Content(gtx, p, &p.list, nil, blocks...)
 }

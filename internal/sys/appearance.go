@@ -221,24 +221,3 @@ func SetWallpaper(path string) error {
 func CanSetWallpaper() bool {
 	return KeyExists(SchemaBackground, "picture-uri") || Has("plasma-apply-wallpaperimage")
 }
-
-// PickFile shows a native file chooser (zenity/kdialog) and returns the path.
-func PickFile(title string, imagesOnly bool) (string, error) {
-	switch {
-	case Has("zenity"):
-		args := []string{"--file-selection", "--title=" + title}
-		if imagesOnly {
-			args = append(args, "--file-filter=Images | *.jpg *.jpeg *.png *.webp *.JPG *.PNG")
-		}
-		return RunTimeout(1<<40, "zenity", args...)
-	case Has("kdialog"):
-		filter := ""
-		if imagesOnly {
-			filter = "image/jpeg image/png image/webp"
-		}
-		return RunTimeout(1<<40, "kdialog", "--getopenfilename", ".", filter)
-	}
-	return "", os.ErrNotExist
-}
-
-func CanPickFile() bool { return Has("zenity") || Has("kdialog") }

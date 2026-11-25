@@ -1,0 +1,34 @@
+# AUR package: linux-centre-bin. Update pkgver and the checksums for each
+# release (updpkgsums does the latter).
+pkgname=linux-centre-bin
+pkgver=1.2.0
+pkgrel=1
+pkgdesc="One app for battery, fans, storage, apps, updates, firewall, printers and more"
+arch=('x86_64' 'aarch64')
+url="https://github.com/Manav47699/Linux-Center"
+# Set this once the project has a LICENSE file.
+license=('unknown')
+depends=('glibc' 'libxkbcommon-x11' 'wayland' 'libglvnd' 'polkit')
+optdepends=('networkmanager: Wi-Fi, VPN and hotspot'
+            'udisks2: drives and drive health'
+            'power-profiles-daemon: power modes'
+            'ufw: firewall'
+            'fwupd: firmware updates'
+            'ddcutil: external monitor brightness')
+provides=('linux-centre')
+conflicts=('linux-centre')
+source=("https://raw.githubusercontent.com/Manav47699/Linux-Center/v${pkgver}/packaging/io.github.linuxcentre.LinuxCentre.desktop"
+        "https://raw.githubusercontent.com/Manav47699/Linux-Center/v${pkgver}/packaging/io.github.linuxcentre.LinuxCentre.policy"
+        "https://raw.githubusercontent.com/Manav47699/Linux-Center/v${pkgver}/assets/icon.png")
+source_x86_64=("LinuxCentre-x86_64-${pkgver}.tar.gz::${url}/releases/download/v${pkgver}/LinuxCentre-x86_64.tar.gz")
+source_aarch64=("LinuxCentre-aarch64-${pkgver}.tar.gz::${url}/releases/download/v${pkgver}/LinuxCentre-aarch64.tar.gz")
+sha256sums=('SKIP' 'SKIP' 'SKIP')
+sha256sums_x86_64=('SKIP')
+sha256sums_aarch64=('SKIP')
+
+package() {
+  install -Dm755 LinuxCentre "$pkgdir/usr/bin/linux-centre"
+  install -Dm644 io.github.linuxcentre.LinuxCentre.desktop "$pkgdir/usr/share/applications/io.github.linuxcentre.LinuxCentre.desktop"
+  install -Dm644 io.github.linuxcentre.LinuxCentre.policy "$pkgdir/usr/share/polkit-1/actions/io.github.linuxcentre.LinuxCentre.policy"
+  install -Dm644 icon.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/io.github.linuxcentre.LinuxCentre.png"
+}

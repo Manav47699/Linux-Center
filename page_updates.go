@@ -27,6 +27,7 @@ type updatesPage struct {
 	showAll    bool
 
 	check, install, restart, more, firmware widget.Clickable
+	rp                                      restoreUI
 }
 
 func newUpdatesPage(a *App) Page { return &updatesPage{a: a} }
@@ -35,10 +36,13 @@ func (p *updatesPage) Title() string      { return "Updates" }
 func (p *updatesPage) Subtitle() string   { return "Keep your system and apps up to date" }
 func (p *updatesPage) Icon() *widget.Icon { return ui.IcUpdates }
 func (p *updatesPage) Keywords() string {
-	return "update upgrade software packages security apt dnf pacman zypper xbps flatpak snap patch firmware bios fwupd"
+	return "update upgrade software packages security apt dnf pacman zypper xbps flatpak snap patch firmware bios fwupd restore point snapshot timeshift snapper backup rollback"
 }
 
 func (p *updatesPage) Show() {
+	if !p.rp.detected {
+		p.detectSnapshots()
+	}
 	if !p.checked && !p.checking {
 		p.load(false)
 	}
@@ -76,6 +80,7 @@ func (p *updatesPage) load(refresh bool) {
 }
 
 func (p *updatesPage) handle(gtx C) {
+	p.handleSnapshots(gtx)
 	a := p.a
 	if p.check.Clicked(gtx) && !p.checking && !p.installing {
 		p.load(true)
@@ -132,6 +137,7 @@ func (p *updatesPage) Layout(gtx C) D {
 	a, th := p.a, p.a.th
 	p.handle(gtx)
 	blocks := []W{func(gtx C) D { return layout.Inset{Top: ui.S4}.Layout(gtx, p.statusCard) }}
+	blocks = append(blocks, p.snapshotBlocks()...)
 	if p.reboot {
 		blocks = append(blocks, func(gtx C) D {
 			return layout.Inset{Top: ui.S3}.Layout(gtx, func(gtx C) D {

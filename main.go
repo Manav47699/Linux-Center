@@ -17,7 +17,7 @@ import (
 var iconPNG []byte
 
 // version is overridden at build time with -ldflags "-X main.version=...".
-var version = "1.1.0"
+var version = "1.2.0"
 
 func main() {
 	if len(os.Args) > 1 {
@@ -25,8 +25,16 @@ func main() {
 		case sys.RootHelperFlag:
 			sys.ServeRootHelper()
 			return
+		case "status", "get", "set", "help", "--help", "-h":
+			os.Exit(runCLI(os.Args[1:]))
 		case "--version", "-v":
 			os.Stdout.WriteString("Linux Centre " + version + "\n")
+			return
+		case "--report":
+			// A forum-ready system report. Personal details are masked
+			// unless --no-redact is given.
+			redact := !(len(os.Args) > 2 && os.Args[2] == "--no-redact")
+			os.Stdout.WriteString(sys.BuildReport(version, redact))
 			return
 		case "--install":
 			if err := sys.Integrate(iconPNG); err != nil {

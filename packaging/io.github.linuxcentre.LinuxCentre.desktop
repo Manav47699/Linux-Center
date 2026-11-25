@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Linux Centre
+GenericName=System Settings
+Comment=Control storage, hardware, network, apps and more in one place
+Exec=linux-centre
+Icon=io.github.linuxcentre.LinuxCentre
+Terminal=false
+Categories=System;Settings;Utility;
+Keywords=settings;storage;disk;fan;temperature;battery;wifi;bluetooth;sound;apps;startup;processes;services;updates;printer;drivers;
+StartupNotify=true
+StartupWMClass=io.github.linuxcentre.LinuxCentre

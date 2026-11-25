@@ -1,6 +1,7 @@
 package sys
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,6 +35,19 @@ func SchemaExists(schema string) bool {
 }
 
 func KeyExists(schema, key string) bool {
+	if alt, handled, cs := translate(schema, key); handled {
+		if alt == nil {
+			return false
+		}
+		_, ok := alt.get()
+		return ok
+	} else if cs != "" && gKeyExists(cs, key) {
+		return true
+	}
+	return gKeyExists(schema, key)
+}
+
+func gKeyExists(schema, key string) bool {
 	if !SchemaExists(schema) {
 		return false
 	}
@@ -53,6 +67,15 @@ func KeyExists(schema, key string) bool {
 
 // GGet returns the raw value with GVariant string quotes removed.
 func GGet(schema, key string) string {
+	if alt, handled, cs := translate(schema, key); handled {
+		if alt == nil {
+			return ""
+		}
+		v, _ := alt.get()
+		return v
+	} else if cs != "" && gKeyExists(cs, key) {
+		schema = cs
+	}
 	out, err := Run("gsettings", "get", schema, key)
 	if err != nil {
 		return ""
@@ -75,6 +98,14 @@ func GInt(schema, key string) int {
 }
 
 func GSet(schema, key, value string) error {
+	if alt, handled, cs := translate(schema, key); handled {
+		if alt == nil {
+			return errors.New("this setting isn't available on this desktop")
+		}
+		return alt.set(value)
+	} else if cs != "" && gKeyExists(cs, key) {
+		schema = cs
+	}
 	_, err := Run("gsettings", "set", schema, key, value)
 	return err
 }

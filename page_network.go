@@ -41,10 +41,29 @@ type networkPage struct {
 	hotspotSSID, hotspotPass  widget.Editor
 	hotspotStart, hotspotStop widget.Clickable
 	hotspotBusy               bool
+
+	metered   widget.Bool
+	meteredOK bool
+	wol       map[string]*wolRow
+	vpns      []*vpnRow
+	importVPN widget.Clickable
+	importing bool
+}
+
+type wolRow struct {
+	on, supported bool
+	b             widget.Bool
+}
+
+type vpnRow struct {
+	v      sys.VPN
+	on     widget.Bool
+	remove widget.Clickable
+	busy   bool
 }
 
 func newNetworkPage(a *App) Page {
-	p := &networkPage{a: a}
+	p := &networkPage{a: a, wol: map[string]*wolRow{}}
 	p.hotspotSSID.SingleLine = true
 	p.hotspotPass.SingleLine = true
 	host, _ := os.Hostname()
@@ -59,7 +78,7 @@ func (p *networkPage) Title() string      { return "Wi-Fi & network" }
 func (p *networkPage) Subtitle() string   { return "Connect to networks and share your connection" }
 func (p *networkPage) Icon() *widget.Icon { return ui.IcWifi }
 func (p *networkPage) Keywords() string {
-	return "wifi wireless internet ethernet ip address dns airplane hotspot tethering password connect"
+	return "wifi wireless internet ethernet ip address dns airplane hotspot tethering password connect vpn wireguard openvpn metered data wake on lan"
 }
 
 func (p *networkPage) Show() {
@@ -80,6 +99,9 @@ type netState struct {
 	nets           []sys.WifiNetwork
 	hotspot        bool
 	err            error
+	metered        bool
+	wol            map[string][2]bool // connection → supported, on
+	vpns           []sys.VPN
 }
 
 func (p *networkPage) refresh(rescan bool) {
@@ -103,6 +125,16 @@ func (p *networkPage) refresh(rescan bool) {
 			s.nets, s.err = sys.WifiNetworks(rescan)
 		}
 		s.hotspot = sys.HotspotActive()
+		s.wol = map[string][2]bool{}
+		for _, d := range s.devs {
+			switch {
+			case d.Type == "wifi" && d.Connected():
+				s.metered = sys.Metered(d.Connection)
+			case d.Type == "ethernet" && d.Connected() && sys.WakeOnLANSupported(d.Name):
+				s.wol[d.Connection] = [2]bool{true, sys.WakeOnLAN(d.Connection)}
+			}
+		}
+		s.vpns = sys.VPNs()
 		return s
 	}, func(s netState) {
 		p.loading, p.loaded = false, true
@@ -115,6 +147,31 @@ func (p *networkPage) refresh(rescan bool) {
 		p.airplane.Value = s.airplane
 		p.devices = s.devs
 		p.hotspotOn = s.hotspot
+		p.metered.Value = s.metered
+		for conn, v := range s.wol {
+			r := p.wol[conn]
+			if r == nil {
+				r = &wolRow{}
+				p.wol[conn] = r
+			}
+			r.supported, r.b.Value = v[0], v[1]
+		}
+		oldV := map[string]*vpnRow{}
+		for _, r := range p.vpns {
+			oldV[r.v.Name] = r
+		}
+		p.vpns = p.vpns[:0]
+		for _, v := range s.vpns {
+			r := oldV[v.Name]
+			if r == nil {
+				r = &vpnRow{}
+			}
+			r.v = v
+			if !r.busy {
+				r.on.Value = v.Active
+			}
+			p.vpns = append(p.vpns, r)
+		}
 		old := map[string]*netRow{}
 		for _, r := range p.networks {
 			old[r.n.SSID] = r
@@ -258,6 +315,11 @@ func (p *networkPage) Layout(gtx C) D {
 							)
 						}})
 				},
+				func(gtx C) D {
+					return th.Row(gtx, ui.Row{Icon: ui.IcSwap, Title: "Metered connection",
+						Subtitle: "Holds back large downloads such as updates. Turn on for phone hotspots and limited data plans", Wrap: true,
+						Trailing: func(gtx C) D { return th.Switch(gtx, &p.metered) }})
+				},
 				infoRow(th, "IP address", d.IPv4),
 				infoRow(th, "Router", d.Gateway),
 				infoRow(th, "DNS server", d.DNS),
@@ -265,6 +327,46 @@ func (p *networkPage) Layout(gtx C) D {
 			)
 		})
 	}
+
+	blocks = append(blocks, func(gtx C) D {
+		return th.SectionWith(gtx, "VPN", func(gtx C) D {
+			return th.Button(&p.importVPN, "Import file…", ui.Ghost).WithIcon(ui.IcAdd).WithSmall().WithBusy(p.importing).Layout(gtx)
+		})
+	}, func(gtx C) D {
+		if len(p.vpns) == 0 {
+			return th.List(gtx, func(gtx C) D {
+				sub := "Import a WireGuard (.conf) file from your VPN provider"
+				if sys.OpenVPNAvailable() {
+					sub = "Import a WireGuard (.conf) or OpenVPN (.ovpn) file from your VPN provider"
+				}
+				return th.Row(gtx, ui.Row{Icon: ui.IcShield, Title: "No VPN set up", Subtitle: sub, Wrap: true})
+			})
+		}
+		rows := make([]W, len(p.vpns))
+		for i, r := range p.vpns {
+			r := r
+			rows[i] = func(gtx C) D {
+				sub := r.v.Kind
+				if r.v.Active {
+					sub += " · Connected"
+				}
+				return th.Row(gtx, ui.Row{Icon: ui.IcShield, Title: r.v.Name, Subtitle: sub,
+					Trailing: func(gtx C) D {
+						return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+							layout.Rigid(th.Button(&r.remove, "Remove", ui.Ghost).WithSmall().Layout),
+							layout.Rigid(ui.Spacer(8, 0)),
+							layout.Rigid(func(gtx C) D {
+								if r.busy {
+									return th.Spinner(gtx, 20)
+								}
+								return th.Switch(gtx, &r.on)
+							}),
+						)
+					}})
+			}
+		}
+		return th.List(gtx, rows...)
+	})
 
 	if p.wifiOn.Value {
 		blocks = append(blocks, func(gtx C) D {
@@ -320,6 +422,21 @@ func (p *networkPage) Layout(gtx C) D {
 					return th.Row(gtx, ui.Row{Icon: ui.IcEthernet, Title: "Ethernet (" + d.Name + ")", Subtitle: sub})
 				}
 			}
+			for _, d := range wired {
+				r := p.wol[d.Connection]
+				if r == nil || !r.supported || !d.Connected() {
+					continue
+				}
+				mac := d.MAC
+				rows = append(rows, func(gtx C) D {
+					sub := "Lets another device switch this computer on over the network. Wake-on-LAN must also be allowed in the BIOS"
+					if mac != "" {
+						sub += ". This computer's address: " + mac
+					}
+					return th.Row(gtx, ui.Row{Icon: ui.IcPower, Title: "Wake on LAN", Subtitle: sub, Wrap: true,
+						Trailing: func(gtx C) D { return th.Switch(gtx, &r.b) }})
+				})
+			}
 			return th.List(gtx, rows...)
 		})
 	}
@@ -373,6 +490,64 @@ func (p *networkPage) handle(gtx C) {
 		if r.click.Clicked(gtx) {
 			p.connect(r.n)
 		}
+	}
+	if dev := p.wifiDevice(); dev != nil && dev.Connected() && p.metered.Update(gtx) {
+		conn, on := dev.Connection, p.metered.Value
+		a.Do("", func() error { return sys.SetMetered(conn, on) }, func(error) { p.refresh(false) })
+	}
+	for conn, r := range p.wol {
+		if r.b.Update(gtx) {
+			conn, on := conn, r.b.Value
+			msg := "Wake on LAN turned off"
+			if on {
+				msg = "Wake on LAN turned on"
+			}
+			a.Do(msg, func() error { return sys.SetWakeOnLAN(conn, on) }, func(error) { p.refresh(false) })
+		}
+	}
+	for _, r := range p.vpns {
+		r := r
+		if r.on.Update(gtx) && !r.busy {
+			name, on := r.v.Name, r.on.Value
+			r.busy = true
+			msg := "Disconnected from " + name
+			if on {
+				msg = "Connected to " + name
+			}
+			a.Do(msg, func() error { return sys.SetVPNActive(name, on) }, func(error) {
+				r.busy = false
+				p.refresh(false)
+			})
+		}
+		if r.remove.Clicked(gtx) {
+			name := r.v.Name
+			a.Confirm("Remove "+name+"?", "You'll need the VPN file again to set it back up.", "Remove", true, func() {
+				a.Do("VPN removed", func() error { return sys.RemoveVPN(name) }, func(error) { p.refresh(false) })
+			})
+		}
+	}
+	if p.importVPN.Clicked(gtx) && !p.importing {
+		p.importing = true
+		Async(a, func() error {
+			path, err := sys.PickFile("Choose a VPN file", "VPN files", []string{"*.conf", "*.ovpn"})
+			if err != nil {
+				if err == sys.ErrNoFileChosen {
+					return nil
+				}
+				return err
+			}
+			name, err := sys.ImportVPN(path)
+			if err == nil {
+				a.Post(func() { a.Toast("Added " + name + ". Switch it on to connect") })
+			}
+			return err
+		}, func(err error) {
+			p.importing = false
+			if err != nil {
+				a.Error(err)
+			}
+			p.refresh(false)
+		})
 	}
 	if p.hotspotStart.Clicked(gtx) && !p.hotspotBusy {
 		ssid, pass := strings.TrimSpace(p.hotspotSSID.Text()), p.hotspotPass.Text()

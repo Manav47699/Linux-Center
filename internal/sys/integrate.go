@@ -33,10 +33,20 @@ func selfPath() string {
 	return p
 }
 
-// IsIntegrated reports whether Linux Centre has a menu entry.
+// IsIntegrated reports whether Linux Centre has a menu entry, either its
+// own one or the one a distribution package installed.
 func IsIntegrated() bool {
+	if SystemInstalled() {
+		return true
+	}
 	_, err := os.Stat(desktopFilePath())
 	return err == nil
+}
+
+// SystemInstalled reports whether this copy came from a .deb, .rpm or AUR
+// package (which provides its own menu entry and polkit policy).
+func SystemInstalled() bool {
+	return strings.HasPrefix(selfPath(), "/usr/") && fileExists("/usr/share/applications/"+AppID+".desktop")
 }
 
 // Integrate adds Linux Centre to the application menu (no root needed).
@@ -82,7 +92,10 @@ func Integrate(icon []byte) error {
 
 // RefreshIntegration fixes the menu entry after the binary was moved.
 func RefreshIntegration(icon []byte) {
-	if !IsIntegrated() {
+	if SystemInstalled() {
+		return
+	}
+	if _, err := os.Stat(desktopFilePath()); err != nil {
 		return
 	}
 	data, _ := os.ReadFile(desktopFilePath())

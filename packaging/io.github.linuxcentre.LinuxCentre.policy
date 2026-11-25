@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Installed by the .deb/.rpm/AUR packages so the password prompt names
+     Linux Centre instead of showing a generic "run a program as root". The
+     helper only runs for as long as the app stays open. -->
+<policyconfig>
+  <vendor>Linux Centre</vendor>
+  <vendor_url>https://github.com/Manav47699/Linux-Center</vendor_url>
+  <action id="io.github.linuxcentre.LinuxCentre.helper">
+    <description>Change system settings with Linux Centre</description>
+    <message>Linux Centre needs your password to change system settings. You'll only be asked once while the app is open.</message>
+    <icon_name>io.github.linuxcentre.LinuxCentre</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/linux-centre</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">--root-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
+  </action>
+</policyconfig>
